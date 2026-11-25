@@ -1,0 +1,12 @@
+# Campos que o GAIA cura. Os nomes das colunas devem ser IGUAIS aos do .janno que você baixou.
+# Confira com:  python scripts/inspect_janno.py data/raw/*.janno
+id_column: Poseidon_ID
+
+fields:
+  Genetic_Sex:       {kind: enum, values: [M, F, U]}
+  Date_BC_AD_Median: {kind: year}
+  Country:           {kind: country}
+  Latitude:          {kind: coord, min: -90,  max: 90}
+  Longitude:         {kind: coord, min: -180, max: 180}
+  # Tecido: o gabarito (ID Uberon) vem da tabela manual data/processed/tissue_map.csv
+  Source_Tissue:     {kind: ontology, ontology: uberon}

@@ -1,0 +1,32 @@
+
+# Perfil de metadados do AADR v66 via Poseidon
+
+id_column: Poseidon_ID
+
+fields:
+  Genetic_Sex:
+    kind: enum
+    values: [M, F, U]
+
+  Date_BC_AD_Start:
+    kind: year
+
+  Date_BC_AD_Median:
+    kind: year
+
+  Date_BC_AD_Stop:
+    kind: year
+
+  Latitude:
+    kind: coord
+    min: -90
+    max: 90
+
+  Longitude:
+    kind: coord
+    min: -180
+    max: 180
+
+  AADR_Skeletal_Element:
+    kind: ontology
+    ontology: uberon

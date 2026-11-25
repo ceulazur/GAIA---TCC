@@ -1,0 +1,113 @@
+
+Poseidon_ID:
+  description: Identificador do registro genetico
+  aliases:
+    - Poseidon_ID
+    - genetic_id
+    - AADR_Genetic_ID
+    - record_id
+
+Individual_ID:
+  description: Identificador do individuo biologico
+  aliases:
+    - Individual_ID
+    - individual
+    - individuo_id
+    - AADR_Individual_ID
+
+Genetic_Sex:
+  description: Sexo determinado por analise genetica
+  aliases:
+    - Genetic_Sex
+    - molecular_sex
+    - sexo_genetico
+    - sexo_molecular
+
+Latitude:
+  description: Latitude geografica
+  aliases: [Latitude, lat, AADR_Lat]
+  comparison: numeric
+
+Longitude:
+  description: Longitude geografica
+  aliases: [Longitude, lon, lng, AADR_Long]
+  comparison: numeric
+
+Country:
+  description: Pais associado a localizacao geografica
+  aliases:
+    - Country
+    - country_name
+    - pais
+
+Political_Entity:
+  description: Entidade politica ou territorio
+  aliases:
+    - political_entity
+    - AADR_Political_Entity
+
+Source_Tissue:
+  description: Material biologico ou elemento anatomico
+  aliases:
+    - Source_Tissue
+    - skeletal_element
+    - AADR_Skeletal_Element
+    - anatomical_material
+
+Date_Type:
+  description: Tipo de datacao
+  aliases:
+    - Date_Type
+    - dating_type
+    - tipo_datacao
+
+Date_BC_AD_Start:
+  description: Inicio do intervalo em anos calendarios
+  aliases:
+    - Date_BC_AD_Start
+    - calendar_start
+
+Date_BC_AD_Median:
+  description: Mediana da datacao em anos calendarios
+  aliases:
+    - Date_BC_AD_Median
+    - calendar_median
+
+Date_BC_AD_Stop:
+  description: Fim do intervalo em anos calendarios
+  aliases:
+    - Date_BC_AD_Stop
+    - calendar_end
+    - calendar_stop
+
+Date_C14_Uncal_BP:
+  description: Idade radiocarbonica nao calibrada em BP
+  aliases:
+    - Date_C14_Uncal_BP
+    - uncalibrated_c14_bp
+
+Date_C14_Uncal_BP_Err:
+  description: Incerteza da idade radiocarbonica
+  aliases:
+    - Date_C14_Uncal_BP_Err
+    - radiocarbon_error
+
+Date_C14_Labnr:
+  description: Identificador laboratorial da datacao
+  aliases:
+    - Date_C14_Labnr
+    - radiocarbon_lab_id
+
+Publication_DOI:
+  description: DOI da publicacao cientifica
+  aliases:
+    - Publication_DOI
+    - AADR_Publication_DOI
+    - doi
+
+Data_PID:
+  description: Identificador persistente dos dados
+  aliases:
+    - Data_PID
+    - AADR_Data_PID
+    - dataset_pid

@@ -1,0 +1,10 @@
+{
+    "record_id": "Poseidon_ID",
+    "sexo_genetico": "Genetic_Sex",
+    "material_anatomico": "Source_Tissue",
+    "lat": "Latitude",
+    "lon": "Longitude",
+    "pais": "Country",
+    "calendar_median": "Date_BC_AD_Median",
+    "observacoes": null
+}
