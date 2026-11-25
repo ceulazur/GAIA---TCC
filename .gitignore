@@ -47,3 +47,6 @@ Thumbs.db
 # LLM cache
 cache/
 .cache/
+
+# Ontologias externas
+data/ontologies/*.obo

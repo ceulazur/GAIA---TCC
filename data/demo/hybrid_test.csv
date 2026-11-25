@@ -1,0 +1,11 @@
+Poseidon_ID,Genetic_Sex,Country,Date_BC_AD_Median,Latitude,Longitude,Source_Tissue
+TEST001,Male,Brasil,-1200,"52,5",10.2,femur
+TEST002,Female,Germany,1200 BC,50.2,12.3,tíbia
+TEST003,hombre,France,-500,45.2,2.1,diente
+TEST004,F,ITA,-800,42.1,12.5,fêmur
+TEST005,M,PER,-300,12.5,-75.2,osso temporal
+TEST006,F,BRA,-1500,-20.2,-44.1,dente molar
+TEST007,M,DEU,-1000,51.2,10.5,petrous bone
+TEST008,F,FRA,-200,45.1,2.2,petrous (no cochlea)
+TEST009,M,PRT,-600,39.1,-8.2,multiple (tooth; femur)
+TEST010,U,Korea,3150 BP,..,..,..
