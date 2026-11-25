@@ -20,3 +20,6 @@ seaborn>=0.13
 
 # Testes automatizados
 pytest>=8.0
+
+# Interface
+streamlit>=1.40

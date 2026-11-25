@@ -15,6 +15,7 @@ dependencies = [
     "pyyaml>=6.0",
     "requests>=2.31",
     "python-dotenv>=1.0",
+    "streamlit>=1.40",
 
     # Ingestão multiformato
     "openpyxl>=3.1",
