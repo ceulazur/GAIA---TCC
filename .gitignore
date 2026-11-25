@@ -1,0 +1,49 @@
+
+# Credentials
+.env
+.env.*
+!.env.example
+
+# Virtual environments
+.venv/
+venv/
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+
+# Testing
+.pytest_cache/
+.coverage
+htmlcov/
+
+# IDE
+.vscode/
+.idea/
+
+# Local data
+**/data/raw/*
+**/data/processed/*
+!**/data/raw/.gitkeep
+!**/data/processed/.gitkeep
+
+# Generated experimental results
+**/results/*
+!**/results/.gitkeep
+
+# Cache
+.cache/
+
+# Archives
+*.zip
+
+# Operating system
+.DS_Store
+Thumbs.db
+
+# LLM cache
+cache/
+.cache/
