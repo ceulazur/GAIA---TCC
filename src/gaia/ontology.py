@@ -1,93 +1,219 @@
-"""Leitura local de um arquivo OBO (ex.: Uberon) e busca de termos. Não precisa de internet."""
+"""Leitura e consulta local de ontologias no formato OBO."""
+
 import difflib
 import re
+
 from collections import defaultdict
 from pathlib import Path
 
 from .textutil import norm_key
 
+
 _STOP = {"of", "the", "and", "a", "in"}
 
 
 class Ontology:
+
     def __init__(self, prefix="UBERON:"):
+
         self.prefix = prefix
-        self.labels = {}                # id -> rótulo principal
-        self.index = {}                 # chave normalizada -> id (rótulo ou sinônimo EXACT)
-        self._tokens = defaultdict(set)  # token -> conjunto de chaves
 
-    # --- construção ---
+        # Identificador -> rótulo principal
+        self.labels = {}
+
+        # Texto normalizado -> conjunto de identificadores
+        self.index = defaultdict(set)
+
+        # Token -> conjunto de textos normalizados
+        self._tokens = defaultdict(set)
+
     def add(self, term_id, label, synonyms=()):
-        self.labels[term_id] = label
-        for text in (label, *synonyms):
-            k = norm_key(text)
-            if not k or k in self.index:
-                continue
-            self.index[k] = term_id
-            for tok in k.split():
-                if tok not in _STOP:
-                    self._tokens[tok].add(k)
+        """Adiciona um conceito e seus sinônimos exatos."""
 
-    # --- consulta ---
+        self.labels[term_id] = label
+
+        for text in (label, *synonyms):
+
+            key = norm_key(text)
+
+            if not key:
+                continue
+
+            self.index[key].add(term_id)
+
+            for token in key.split():
+
+                if token not in _STOP:
+                    self._tokens[token].add(key)
+
     def has(self, term_id) -> bool:
+        """Verifica se o identificador existe na ontologia."""
+
         return term_id in self.labels
 
     def label(self, term_id) -> str:
+        """Retorna o rótulo principal do conceito."""
+
         return self.labels.get(term_id, "")
 
+    def exact_matches(self, text):
+        """Retorna todos os conceitos com correspondência exata."""
+
+        key = norm_key(text)
+
+        return sorted(self.index.get(key, set()))
+
+    def is_ambiguous(self, text) -> bool:
+        """Verifica se o texto corresponde a vários conceitos."""
+
+        return len(self.exact_matches(text)) > 1
+
     def exact(self, text):
-        """ID se o texto for exatamente um rótulo ou sinônimo exato; senão None."""
-        return self.index.get(norm_key(text))
+        """Retorna um identificador apenas se a associação for única."""
+
+        matches = self.exact_matches(text)
+
+        if len(matches) == 1:
+            return matches[0]
+
+        return None
 
     def candidates(self, text, k=8):
-        """Lista [(id, rótulo, pontuação)] dos termos mais parecidos com `text`."""
-        q = norm_key(text)
-        if not q:
+        """Retorna candidatos ordenados por similaridade textual.
+
+        A similaridade não constitui confirmação semântica.
+        """
+
+        query = norm_key(text)
+
+        if not query or k <= 0:
             return []
+
         keys = set()
-        for tok in q.split():
-            keys |= self._tokens.get(tok, set())
+
+        for token in query.split():
+            keys.update(self._tokens.get(token, set()))
+
+        if query in self.index:
+            keys.add(query)
+
         if not keys:
-            keys = set(difflib.get_close_matches(q, list(self.index), n=30, cutoff=0.6))
+
+            keys = set(
+                difflib.get_close_matches(
+                    query,
+                    list(self.index),
+                    n=30,
+                    cutoff=0.6,
+                )
+            )
+
         scored = {}
+
         for key in keys:
-            score = difflib.SequenceMatcher(None, q, key).ratio()
-            tid = self.index[key]
-            if score > scored.get(tid, 0):
-                scored[tid] = score
-        ranked = sorted(scored.items(), key=lambda kv: -kv[1])[:k]
-        return [(tid, self.labels[tid], round(sc, 3)) for tid, sc in ranked]
+
+            score = difflib.SequenceMatcher(
+                None,
+                query,
+                key,
+            ).ratio()
+
+            for term_id in self.index[key]:
+
+                if score > scored.get(term_id, 0):
+                    scored[term_id] = score
+
+        ranked = sorted(
+            scored.items(),
+            key=lambda item: (-item[1], item[0]),
+        )[:k]
+
+        return [
+            (
+                term_id,
+                self.labels[term_id],
+                round(score, 3),
+            )
+            for term_id, score in ranked
+        ]
 
 
 def load_obo(path, prefix="UBERON:") -> Ontology:
+    """Carrega conceitos ativos e sinônimos EXACT de um OBO."""
+
     onto = Ontology(prefix)
-    cur = None
+
+    current = None
     in_term = False
 
     def flush():
-        if cur and cur.get("id", "").startswith(prefix) and cur.get("name") and not cur.get("obsolete"):
-            onto.add(cur["id"], cur["name"], cur.get("syn", []))
 
-    for line in Path(path).read_text(encoding="utf-8", errors="replace").splitlines():
-        line = line.strip()
-        if line.startswith("["):
-            if in_term:
-                flush()
-            in_term = line == "[Term]"
-            cur = {"syn": []} if in_term else None
-            continue
-        if not in_term or not line:
-            continue
-        if line.startswith("id: "):
-            cur["id"] = line[4:].strip()
-        elif line.startswith("name: "):
-            cur["name"] = line[6:].strip()
-        elif line.startswith("is_obsolete: true"):
-            cur["obsolete"] = True
-        elif line.startswith("synonym: "):
-            m = re.match(r'synonym:\s+"(.*?)"\s+(EXACT|RELATED|NARROW|BROAD)', line)
-            if m and m.group(2) == "EXACT":
-                cur["syn"].append(m.group(1))
+        if (
+            current
+            and current.get("id", "").startswith(prefix)
+            and current.get("name")
+            and not current.get("obsolete")
+        ):
+
+            onto.add(
+                current["id"],
+                current["name"],
+                current.get("syn", []),
+            )
+
+    with Path(path).open(encoding="utf-8") as file:
+
+        for line in file:
+
+            line = line.strip()
+
+            if line.startswith("["):
+
+                if in_term:
+                    flush()
+
+                in_term = line == "[Term]"
+
+                current = (
+                    {"syn": []}
+                    if in_term
+                    else None
+                )
+
+                continue
+
+            if not in_term or not line:
+                continue
+
+            if line.startswith("id: "):
+
+                current["id"] = line[4:].strip()
+
+            elif line.startswith("name: "):
+
+                current["name"] = line[6:].strip()
+
+            elif line.startswith("is_obsolete: true"):
+
+                current["obsolete"] = True
+
+            elif line.startswith("synonym: "):
+
+                match = re.match(
+                    r'synonym:\s+"((?:\\.|[^"\\])*)"\s+'
+                    r'(EXACT|RELATED|NARROW|BROAD)',
+                    line,
+                )
+
+                if match and match.group(2) == "EXACT":
+
+                    synonym = match.group(1)
+                    synonym = synonym.replace(r'\"', '"')
+                    synonym = synonym.replace(r"\\", "\\")
+
+                    current["syn"].append(synonym)
+
     if in_term:
         flush()
+
     return onto
