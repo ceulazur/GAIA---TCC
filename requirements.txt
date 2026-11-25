@@ -1,5 +1,22 @@
+
+# Manipulação de dados
 pandas>=2.0
+
+# Ingestão multiformato
+openpyxl>=3.1
+xlrd>=2.0.1
+defusedxml>=0.7.1
+
+# Configuração
 pyyaml>=6.0
-requests>=2.31
 python-dotenv>=1.0
+
+# Comunicação com APIs e LLMs
+requests>=2.31
+
+# Visualização de dados
+matplotlib>=3.7
+seaborn>=0.13
+
+# Testes automatizados
 pytest>=8.0

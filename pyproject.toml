@@ -1,16 +1,41 @@
+
 [build-system]
 requires = ["setuptools>=68"]
 build-backend = "setuptools.build_meta"
 
+
 [project]
 name = "gaia"
 version = "0.1.0"
-description = "GAIA: sistema multiagente para curadoria de metadados de DNA antigo (princípios FAIR)"
+description = "GAIA: Sistema multiagente para curadoria de metadados de DNA antigo"
 requires-python = ">=3.10"
-dependencies = ["pandas>=2.0", "pyyaml>=6.0", "requests>=2.31", "python-dotenv>=1.0"]
+
+dependencies = [
+    "pandas>=2.0",
+    "pyyaml>=6.0",
+    "requests>=2.31",
+    "python-dotenv>=1.0",
+
+    # Ingestão multiformato
+    "openpyxl>=3.1",
+    "xlrd>=2.0.1",
+    "defusedxml>=0.7.1",
+
+    # Visualização
+    "matplotlib>=3.7",
+    "seaborn>=0.13",
+]
+
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.0",
+]
+
 
 [tool.setuptools.packages.find]
 where = ["src"]
+
 
 [tool.setuptools.package-data]
 gaia = ["data/*.csv"]
