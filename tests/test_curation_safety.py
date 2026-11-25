@@ -5,12 +5,12 @@ from gaia.rules import (
     norm_year,
     norm_coord,
     parse_coord_float,
-    is_swapped
+    is_swapped,
 )
 
 from gaia.textutil import (
     classify_value,
-    is_blank
+    is_blank,
 )
 
 
@@ -85,3 +85,358 @@ def test_invalid_longitude_hemisphere():
 def test_conflicting_coordinate_sign():
     assert parse_coord_float("-52 N") is None
     assert parse_coord_float("+52 S") is None
+# ============================================================
+# SEGURANÇA DOS AGENTES
+# ============================================================
+
+from gaia.agents import (
+    Ctx,
+    CuradorAgent,
+    NormalizadorAgent,
+    OntologicoAgent,
+)
+
+from gaia.schema import Field, Schema
+from gaia.ontology import Ontology
+
+
+def make_agent_schema():
+
+    return Schema(
+        id_column="Poseidon_ID",
+        fields=[
+            Field(
+                name="Genetic_Sex",
+                kind="enum",
+                values=("M", "F", "U"),
+            ),
+            Field(
+                name="Country",
+                kind="country",
+            ),
+            Field(
+                name="Latitude",
+                kind="coord",
+                min=-90,
+                max=90,
+            ),
+            Field(
+                name="Longitude",
+                kind="coord",
+                min=-180,
+                max=180,
+            ),
+            Field(
+                name="Date_BC_AD_Median",
+                kind="year",
+            ),
+            Field(
+                name="Source_Tissue",
+                kind="ontology",
+                ontology="uberon",
+            ),
+        ],
+    )
+
+
+def make_agent_ontology():
+
+    onto = Ontology()
+
+    onto.add(
+        "UBERON:9900001",
+        "femur",
+        ["shared term"],
+    )
+
+    onto.add(
+        "UBERON:9900002",
+        "tibia",
+        ["shared term"],
+    )
+
+    return onto
+
+
+class SafetyMockLLM:
+
+    batch_size = 10
+
+    def __init__(self, response):
+
+        self.response = response
+
+    def complete_json(self, prompt, system=""):
+
+        return self.response
+
+
+def test_agent_preserves_missing_markers():
+
+    ctx = Ctx(schema=make_agent_schema())
+
+    rows = [{
+        "Poseidon_ID": "S001",
+        "Genetic_Sex": "U",
+        "Country": "..",
+        "Latitude": "n/a",
+        "Longitude": "n/a (unknown)",
+    }]
+
+    original = rows[0].copy()
+
+    CuradorAgent().run(ctx, rows)
+
+    NormalizadorAgent().run(ctx, rows)
+
+    assert rows[0] == original
+
+
+def test_agent_does_not_swap_coordinates():
+
+    ctx = Ctx(schema=make_agent_schema())
+
+    rows = [{
+        "Poseidon_ID": "S001",
+        "Latitude": "120",
+        "Longitude": "45",
+    }]
+
+    CuradorAgent().run(ctx, rows)
+
+    NormalizadorAgent().run(ctx, rows)
+
+    assert rows[0]["Latitude"] == "120"
+    assert rows[0]["Longitude"] == "45"
+
+
+def test_agent_does_not_swap_without_curator():
+
+    ctx = Ctx(schema=make_agent_schema())
+
+    rows = [{
+        "Poseidon_ID": "S001",
+        "Latitude": "120",
+        "Longitude": "45",
+    }]
+
+    NormalizadorAgent().run(
+        ctx,
+        rows,
+        curated=False,
+    )
+
+    assert rows[0]["Latitude"] == "120"
+    assert rows[0]["Longitude"] == "45"
+
+
+def test_agent_distinguishes_duplicate_ids():
+
+    ctx = Ctx(schema=make_agent_schema())
+
+    rows = [
+        {
+            "Poseidon_ID": "S001",
+            "Genetic_Sex": "female",
+        },
+        {
+            "Poseidon_ID": "S001",
+            "Genetic_Sex": "M",
+        },
+    ]
+
+    CuradorAgent().run(ctx, rows)
+
+    assert ctx.state[(1, "Genetic_Sex")] == "needs"
+
+    assert ctx.state[(2, "Genetic_Sex")] == "ok"
+
+    NormalizadorAgent().run(ctx, rows)
+
+    assert rows[0]["Genetic_Sex"] == "F"
+    assert rows[1]["Genetic_Sex"] == "M"
+
+
+def test_agent_respects_blocked_fields():
+
+    ctx = Ctx(
+        schema=make_agent_schema(),
+        blocked_fields={"Country"},
+    )
+
+    rows = [{
+        "Poseidon_ID": "S001",
+        "Country": "Brasil",
+    }]
+
+    CuradorAgent().run(ctx, rows)
+
+    NormalizadorAgent().run(ctx, rows)
+
+    assert rows[0]["Country"] == "Brasil"
+
+
+def test_agent_does_not_invent_missing_columns():
+
+    ctx = Ctx(schema=make_agent_schema())
+
+    rows = [{
+        "Poseidon_ID": "S001",
+        "Genetic_Sex": "M",
+    }]
+
+    NormalizadorAgent().run(ctx, rows)
+
+    assert "Country" not in rows[0]
+    assert "Latitude" not in rows[0]
+
+
+def test_agent_bp_suggestion_not_applied():
+
+    ctx = Ctx(
+        schema=make_agent_schema(),
+        llm=SafetyMockLLM({
+            "results": [{
+                "i": 0,
+                "value": "-1550",
+            }],
+        }),
+    )
+
+    rows = [{
+        "Poseidon_ID": "S001",
+        "Date_BC_AD_Median": "3500 BP",
+    }]
+
+    NormalizadorAgent().run(
+        ctx,
+        rows,
+        use_llm=True,
+    )
+
+    assert rows[0]["Date_BC_AD_Median"] == "3500 BP"
+
+    assert len(ctx.suggestions) == 1
+
+
+def test_ontology_preserves_original_description():
+
+    ctx = Ctx(
+        schema=make_agent_schema(),
+        onto=make_agent_ontology(),
+    )
+
+    rows = [{
+        "Poseidon_ID": "S001",
+        "Source_Tissue": "femur",
+    }]
+
+    OntologicoAgent().run(ctx, rows)
+
+    assert rows[0]["Source_Tissue"] == "femur"
+
+    assert (
+        rows[0]["Source_Tissue_ID"]
+        == "UBERON:9900001"
+    )
+
+    assert ctx.changes[0].field == "Source_Tissue_ID"
+
+
+def test_ontology_preserves_existing_id():
+
+    ctx = Ctx(
+        schema=make_agent_schema(),
+        onto=make_agent_ontology(),
+    )
+
+    rows = [{
+        "Poseidon_ID": "S001",
+        "Source_Tissue": "femur",
+        "Source_Tissue_ID": "UBERON:9900002",
+    }]
+
+    OntologicoAgent().run(ctx, rows)
+
+    assert (
+        rows[0]["Source_Tissue_ID"]
+        == "UBERON:9900002"
+    )
+
+    assert any(
+        change.rule_id == "EXISTING_ID_REVIEW"
+        for change in ctx.changes
+    )
+
+
+def test_ontology_abstains_on_ambiguity():
+
+    ctx = Ctx(
+        schema=make_agent_schema(),
+        onto=make_agent_ontology(),
+    )
+
+    rows = [{
+        "Poseidon_ID": "S001",
+        "Source_Tissue": "shared term",
+    }]
+
+    OntologicoAgent().run(ctx, rows)
+
+    assert rows[0]["Source_Tissue_ID"] == ""
+
+    assert any(
+        change.origin == "abstain"
+        for change in ctx.changes
+    )
+
+
+def test_ontology_does_not_simplify_complex_material():
+
+    ctx = Ctx(
+        schema=make_agent_schema(),
+        onto=make_agent_ontology(),
+        llm=SafetyMockLLM({
+            "results": [{
+                "i": 0,
+                "term_en": "femur",
+            }],
+        }),
+    )
+
+    rows = [{
+        "Poseidon_ID": "S001",
+        "Source_Tissue": "multiple (femur; tibia)",
+    }]
+
+    OntologicoAgent().run(
+        ctx,
+        rows,
+        use_llm=True,
+    )
+
+    assert rows[0]["Source_Tissue_ID"] == ""
+
+    assert (
+        rows[0]["Source_Tissue"]
+        == "multiple (femur; tibia)"
+    )
+
+
+def test_provenance_has_position_and_timestamp():
+
+    ctx = Ctx(schema=make_agent_schema())
+
+    rows = [{
+        "Poseidon_ID": "S001",
+        "Genetic_Sex": "female",
+    }]
+
+    NormalizadorAgent().run(ctx, rows)
+
+    change = ctx.changes[0]
+
+    assert change.source_row == 1
+    assert change.timestamp.endswith("+00:00")
+    assert change.original == "female"
+    assert change.final == "F"
