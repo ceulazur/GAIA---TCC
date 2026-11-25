@@ -440,3 +440,47 @@ def test_provenance_has_position_and_timestamp():
     assert change.timestamp.endswith("+00:00")
     assert change.original == "female"
     assert change.final == "F"
+# ============================================================
+# NORMALIZAÇÃO GEOGRÁFICA
+# ============================================================
+
+from gaia.countries import country_to_iso3
+
+
+def test_portuguese_country_names():
+
+    assert country_to_iso3("Brasil") == "BRA"
+    assert country_to_iso3("Alemanha") == "DEU"
+    assert country_to_iso3("França") == "FRA"
+    assert country_to_iso3("Itália") == "ITA"
+
+
+def test_country_case_and_accents():
+
+    assert country_to_iso3("BRASIL") == "BRA"
+    assert country_to_iso3("brasil") == "BRA"
+    assert country_to_iso3("Franca") == "FRA"
+
+
+def test_country_iso_codes():
+
+    assert country_to_iso3("BR") == "BRA"
+    assert country_to_iso3("BRA") == "BRA"
+
+
+def test_ambiguous_country_names():
+
+    assert country_to_iso3("Korea") is None
+    assert country_to_iso3("Coreia") is None
+    assert country_to_iso3("Congo") is None
+
+
+def test_explicit_korean_country_names():
+
+    assert country_to_iso3("Coreia do Sul") == "KOR"
+    assert country_to_iso3("Coreia do Norte") == "PRK"
+
+
+def test_country_no_fuzzy_by_default():
+
+    assert country_to_iso3("Brasill") is None

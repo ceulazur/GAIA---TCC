@@ -28,10 +28,25 @@ def test_coord():
 
 
 def test_sex_and_country():
-    assert rules.norm_sex("Male") == "M" and rules.norm_sex("fêmea") == "F" and rules.norm_sex("hombre") is None
-    assert country_to_iso3("Germany") == "DEU" and country_to_iso3("DE") == "DEU"
-    assert country_to_iso3("Germny") == "DEU" and country_to_iso3("Alemanha") is None
 
+    assert rules.norm_sex("Male") == "M"
+    assert rules.norm_sex("fêmea") == "F"
+    assert rules.norm_sex("hombre") is None
+
+    # Correspondências determinísticas.
+    assert country_to_iso3("Germany") == "DEU"
+    assert country_to_iso3("DE") == "DEU"
+    assert country_to_iso3("Alemanha") == "DEU"
+
+    # Correspondência aproximada desabilitada por padrão.
+    assert country_to_iso3("Germny") is None
+
+    # Correspondência aproximada explicitamente habilitada.
+    assert country_to_iso3("Germny", fuzzy=True) == "DEU"
+
+    # Preservação de ambiguidades geográficas.
+    assert country_to_iso3("Korea") is None
+    assert country_to_iso3("Congo") is None
 
 def test_swapped():
     assert rules.is_swapped("120.5", "35.2") is True
