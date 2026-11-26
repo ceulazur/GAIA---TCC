@@ -1,0 +1,46 @@
+# GAIA - Catálogo geral de capacidades de curadoria
+
+id_column: Poseidon_ID
+
+fields:
+
+  Genetic_Sex:
+    kind: enum
+    values:
+      - M
+      - F
+      - U
+
+  Date_BC_AD_Median:
+    kind: year
+
+  Country:
+    kind: country
+
+  Latitude:
+    kind: coord
+    min: -90
+    max: 90
+
+  Longitude:
+    kind: coord
+    min: -180
+    max: 180
+
+  Source_Tissue:
+    kind: ontology
+    ontology: uberon
+
+  Reported_Sex:
+    kind: enum
+    values:
+      - M
+      - F
+      - U
+
+  Collection_Country:
+    kind: country
+
+  Reported_Tissue:
+    kind: ontology
+    ontology: uberon

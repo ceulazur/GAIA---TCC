@@ -34,6 +34,34 @@ def main():
     if not paths:
         raise SystemExit(f"Nenhum arquivo encontrado em {a.raw}")
     raw = read_janno_files(paths)
+        # Adaptação dos atributos do AADR ao esquema experimental.
+    aliases = {
+        "AADR_Skeletal_Element": "Source_Tissue",
+        "Source_Material": "Source_Tissue",
+        "Country_ISO": "Country",
+        "AADR_Political_Entity": "Country",
+        "AADR_Lat": "Latitude",
+        "AADR_Long": "Longitude",
+    }
+
+    for source, target in aliases.items():
+        if source in raw.columns and target not in raw.columns:
+            raw[target] = raw[source]
+
+    # Verifica a disponibilidade dos atributos experimentais.
+    required = [schema.id_column] + [
+        field.name for field in schema.fields
+    ]
+
+    missing = [
+        column for column in required
+        if column not in raw.columns
+    ]
+
+    if missing:
+        raise SystemExit(
+            f"Colunas necessárias ausentes: {missing}"
+        )
 
     if not Path(a.tissue_map).exists():
         tpl = tissue_template(raw, schema)

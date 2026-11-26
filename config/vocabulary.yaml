@@ -1,105 +1,303 @@
+# GAIA - Vocabulário semântico
+#
+# Define conceitos reconhecidos pelo sistema.
+# Reconhecer um conceito não implica autorização para modificá-lo.
+# As capacidades de curadoria são definidas em fields.yaml.
+
+# ============================================================
+# 1. IDENTIFICADORES
+# ============================================================
 
 Poseidon_ID:
-  description: Identificador do registro genetico
+  description: Identificador do registro genético no contexto Poseidon/AADR
   aliases:
     - Poseidon_ID
     - genetic_id
     - AADR_Genetic_ID
-    - record_id
 
 Individual_ID:
-  description: Identificador do individuo biologico
+  description: Identificador do indivíduo biológico
   aliases:
     - Individual_ID
     - individual
     - individuo_id
     - AADR_Individual_ID
 
+Record_ID:
+  description: Identificador genérico de um registro tabular
+  aliases:
+    - Record_ID
+    - record_id
+
+Sample_ID:
+  description: Identificador de uma amostra biológica
+  aliases:
+    - Sample_ID
+    - BioSample
+    - sample_accession
+    - biosample_accession
+
+Run_ID:
+  description: Identificador de uma execução de sequenciamento
+  aliases:
+    - Run_ID
+    - Run
+    - run_accession
+
+Experiment_ID:
+  description: Identificador de um experimento de sequenciamento
+  aliases:
+    - Experiment_ID
+    - Experiment
+    - experiment_accession
+
+Study_ID:
+  description: Identificador de um estudo
+  aliases:
+    - Study_ID
+    - SRA Study
+    - study_accession
+
+Project_ID:
+  description: Identificador de um projeto de pesquisa
+  aliases:
+    - Project_ID
+    - BioProject
+    - bioproject_accession
+
+# ============================================================
+# 2. INFORMAÇÕES BIOLÓGICAS
+# ============================================================
+
 Genetic_Sex:
-  description: Sexo determinado por analise genetica
+  description: Sexo determinado por análise genética
   aliases:
     - Genetic_Sex
     - molecular_sex
     - sexo_genetico
     - sexo_molecular
 
+Reported_Sex:
+  description: Sexo reportado sem pressupor o método de determinação
+  aliases:
+    - Reported_Sex
+    - sex
+    - sexo
+    - reported_sex
+
+Source_Tissue:
+  description: Material biológico ou elemento anatômico de origem
+  aliases:
+    - Source_Tissue
+    - Source_Material
+    - skeletal_element
+    - AADR_Skeletal_Element
+    - anatomical_material
+
+Reported_Tissue:
+  description: Tipo de tecido ou material reportado na fonte original
+  aliases:
+    - Reported_Tissue
+    - tissue_type
+
+Organism:
+  description: Organismo biológico associado à amostra
+  aliases:
+    - Organism
+    - organism_name
+
+Scientific_Name:
+  description: Nome científico do organismo
+  aliases:
+    - Scientific_Name
+    - scientific_name
+
+# ============================================================
+# 3. INFORMAÇÕES GEOGRÁFICAS
+# ============================================================
+
 Latitude:
-  description: Latitude geografica
-  aliases: [Latitude, lat, AADR_Lat]
+  description: Latitude geográfica em graus
+  aliases:
+    - Latitude
+    - lat
+    - AADR_Lat
   comparison: numeric
 
 Longitude:
-  description: Longitude geografica
-  aliases: [Longitude, lon, lng, AADR_Long]
+  description: Longitude geográfica em graus
+  aliases:
+    - Longitude
+    - lon
+    - lng
+    - AADR_Long
   comparison: numeric
 
 Country:
-  description: Pais associado a localizacao geografica
+  description: País associado à localização de origem do registro
   aliases:
     - Country
     - country_name
     - pais
 
-Political_Entity:
-  description: Entidade politica ou territorio
+Country_ISO:
+  description: Código ISO do país no padrão de origem
   aliases:
+    - Country_ISO
+    - country_iso
+
+Collection_Country:
+  description: País associado à localização da coleta da amostra
+  aliases:
+    - Collection_Country
+    - geo_loc_name_country
+    - geographic_location_(country_and/or_sea)
+
+Collection_Continent:
+  description: Continente associado à localização da coleta
+  aliases:
+    - Collection_Continent
+    - geo_loc_name_country_continent
+
+Political_Entity:
+  description: Entidade política ou território
+  aliases:
+    - Political_Entity
     - political_entity
     - AADR_Political_Entity
 
-Source_Tissue:
-  description: Material biologico ou elemento anatomico
+Reported_Site:
+  description: Local ou sítio reportado nos metadados
   aliases:
-    - Source_Tissue
-    - skeletal_element
-    - AADR_Skeletal_Element
-    - anatomical_material
+    - Reported_Site
+    - Site
+    - site_name
+
+# ============================================================
+# 4. INFORMAÇÕES CRONOLÓGICAS
+# ============================================================
 
 Date_Type:
-  description: Tipo de datacao
+  description: Tipo ou método de atribuição cronológica
   aliases:
     - Date_Type
     - dating_type
     - tipo_datacao
 
 Date_BC_AD_Start:
-  description: Inicio do intervalo em anos calendarios
+  description: Início do intervalo em anos calendário
   aliases:
     - Date_BC_AD_Start
     - calendar_start
+  comparison: numeric
 
 Date_BC_AD_Median:
-  description: Mediana da datacao em anos calendarios
+  description: Mediana da datação em anos calendário
   aliases:
     - Date_BC_AD_Median
     - calendar_median
+  comparison: numeric
 
 Date_BC_AD_Stop:
-  description: Fim do intervalo em anos calendarios
+  description: Fim do intervalo em anos calendário
   aliases:
     - Date_BC_AD_Stop
     - calendar_end
     - calendar_stop
+  comparison: numeric
 
 Date_C14_Uncal_BP:
-  description: Idade radiocarbonica nao calibrada em BP
+  description: Idade radiocarbônica não calibrada em BP
   aliases:
     - Date_C14_Uncal_BP
     - uncalibrated_c14_bp
+  comparison: numeric
 
 Date_C14_Uncal_BP_Err:
-  description: Incerteza da idade radiocarbonica
+  description: Incerteza da idade radiocarbônica não calibrada
   aliases:
     - Date_C14_Uncal_BP_Err
     - radiocarbon_error
+  comparison: numeric
 
 Date_C14_Labnr:
-  description: Identificador laboratorial da datacao
+  description: Identificador laboratorial da datação radiocarbônica
   aliases:
     - Date_C14_Labnr
     - radiocarbon_lab_id
 
+Reported_Date:
+  description: Informação temporal reportada com significado ainda não confirmado
+  aliases:
+    - Reported_Date
+    - Date
+
+Collection_Date:
+  description: Data da coleta da amostra biológica
+  aliases:
+    - Collection_Date
+    - collection_date
+
+# ============================================================
+# 5. INFORMAÇÕES TÉCNICAS
+# ============================================================
+
+Library_Layout:
+  description: Organização das leituras da biblioteca de sequenciamento
+  aliases:
+    - Library_Layout
+    - LibraryLayout
+
+Library_Source:
+  description: Origem do material utilizado na biblioteca
+  aliases:
+    - Library_Source
+    - LibrarySource
+
+Library_Selection:
+  description: Método de seleção do material da biblioteca
+  aliases:
+    - Library_Selection
+    - LibrarySelection
+
+Library_Name:
+  description: Nome atribuído à biblioteca de sequenciamento
+  aliases:
+    - Library_Name
+    - Library Name
+
+Sequencing_Platform:
+  description: Plataforma tecnológica de sequenciamento
+  aliases:
+    - Sequencing_Platform
+    - Platform
+
+Sequencing_Instrument:
+  description: Instrumento utilizado no sequenciamento
+  aliases:
+    - Sequencing_Instrument
+    - Instrument
+
+Assay_Type:
+  description: Tipo de ensaio ou estratégia reportada
+  aliases:
+    - Assay_Type
+    - Assay Type
+
+Genome_Coverage:
+  description: Cobertura genômica reportada
+  aliases:
+    - Genome_Coverage
+    - genome_coverage
+    - geome_coverage
+  comparison: numeric
+
+# ============================================================
+# 6. INFORMAÇÕES ADMINISTRATIVAS E CIENTÍFICAS
+# ============================================================
+
 Publication_DOI:
-  description: DOI da publicacao cientifica
+  description: DOI da publicação científica
   aliases:
     - Publication_DOI
     - AADR_Publication_DOI
@@ -111,3 +309,14 @@ Data_PID:
     - Data_PID
     - AADR_Data_PID
     - dataset_pid
+
+Release_Date:
+  description: Data de disponibilização pública do registro
+  aliases:
+    - Release_Date
+    - ReleaseDate
+
+Consent:
+  description: Informação reportada sobre consentimento ou acesso
+  aliases:
+    - Consent

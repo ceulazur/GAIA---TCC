@@ -143,6 +143,7 @@ def _mark_conflicts(results):
         if len(group) > 1:
 
             for match in group:
+                match.setdefault("pre_conflict_status", match["status"])
                 match["status"] = "CONFLICT"
 
     return results
@@ -183,6 +184,7 @@ def match_columns(
 
     results = []
     unresolved = []
+    llm_error = False
 
     # --------------------------------------------------------
     # 1. Correspondência determinística
@@ -266,7 +268,10 @@ def match_columns(
             "- Use only concepts provided in the input.\n"
             "- Preserve the exact original column names.\n"
             "- Consider scientific meaning and units.\n"
-            "- Do not confuse sample and individual IDs.\n"
+            "- Distinguish individual, genetic record, sample, experiment, run, study and project IDs.\n"
+            "- Do not infer genetic sex from reported sex.\n"
+            "- Distinguish collection location from archaeological origin.\n"
+            "- Do not map collection dates or intervals to calendar medians.\n"
             "- Do not confuse calendar and radiocarbon ages.\n"
             "- Do not confuse countries and political entities.\n"
             "- Do not infer unsupported scientific meanings.\n"
@@ -292,14 +297,20 @@ def match_columns(
             + "\n\nReturn the JSON results now."
         )
 
-        response = llm.complete_json(
-            prompt,
-            system=(
-                "You are a scientific metadata matching assistant. "
-                "Return only the requested JSON result. "
-                "Never invent concepts or unsupported meanings."
-            ),
-        )
+        llm_error = False
+        try:
+            response = llm.complete_json(
+                prompt,
+                system=(
+                    "You are a scientific metadata matching assistant. "
+                    "Return only the requested JSON result. "
+                    "Never invent concepts or unsupported meanings."
+                ),
+            )
+        except Exception:
+            # Preserve unresolved columns if the optional backend fails.
+            response = None
+            llm_error = True
 
         processed = set()
 
@@ -386,6 +397,8 @@ def match_columns(
                 descriptions.get(column, "")
             ).strip(),
             "reason": (
+                "Assistência LLM indisponível; coluna preservada."
+                if llm_error else
                 "Nenhuma correspondência segura identificada."
             ),
         })
@@ -470,6 +483,7 @@ def confirm_mapping(matches, decisions, vocabulary):
 
             match["target"] = target
             match["method"] = "HUMAN"
+            match.pop("pre_conflict_status", None)
 
             match.pop("resolution", None)
             match.pop("canonical_source", None)
@@ -498,7 +512,13 @@ def confirm_mapping(matches, decisions, vocabulary):
             match.pop("resolution", None)
             match.pop("canonical_source", None)
 
-            if match.get("method") in {"ALIAS", "HUMAN"}:
+            previous = match.pop("pre_conflict_status", None)
+
+            if previous == "REVIEW_REQUIRED":
+
+                match["status"] = "REVIEW_REQUIRED"
+
+            elif match.get("method") in {"ALIAS", "HUMAN"}:
 
                 match["status"] = "MATCHED"
 
@@ -868,6 +888,7 @@ def resolve_mapping_conflicts(matches, diagnostics):
 
         if not all(
             match["method"] == "ALIAS"
+            and match.get("pre_conflict_status") != "REVIEW_REQUIRED"
             for match in group
         ):
             continue
