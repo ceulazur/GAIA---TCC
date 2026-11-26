@@ -4,10 +4,19 @@ from gaia.schema import Field, Schema
 from gaia.ontology import Ontology
 from gaia.agents import Change
 
+from gaia.pipeline import PipelineResult
+
+from gaia.review import (
+    ReviewDecision,
+    prepare_review_queue,
+    apply_review,
+)
+
 from gaia.fair import (
     fair_checks,
     fair_score,
     compare_fair,
+    evaluate_review_fair,
 )
 
 
@@ -524,3 +533,328 @@ def test_fair_comparison_detects_improvement():
     )
 
     assert comparison["delta"] > 0
+    
+    
+# ============================================================
+# Proveniência humana e avaliação por etapas
+# ============================================================
+
+def test_human_provenance():
+
+    original = make_data()
+
+    original.loc[0, "Country"] = "Korea"
+
+    reviewed = original.copy()
+
+    reviewed.loc[0, "Country"] = "KOR"
+
+    changes = [
+        Change(
+            record_id="S001",
+            field="Country",
+            original="Korea",
+            final="KOR",
+            agent="human_reviewer",
+            origin="human",
+            rule_id="HUMAN_APPROVE",
+            justification="Fonte original consultada.",
+            source_row=1,
+        )
+    ]
+
+    checks = fair_checks(
+        reviewed,
+        make_schema(),
+        changes=changes,
+        df_original=original,
+    )
+
+    check = get_check(checks, "R2")
+
+    assert check["numerator"] == 1
+
+    assert check["denominator"] == 1
+
+    assert check["score"] == 1.0
+
+
+def test_human_provenance_without_actual_change():
+
+    original = make_data()
+
+    changes = [
+        Change(
+            record_id="S001",
+            field="Country",
+            original="BRA",
+            final="BRA",
+            agent="human_reviewer",
+            origin="human",
+            rule_id="HUMAN_REJECT",
+            source_row=1,
+        )
+    ]
+
+    checks = fair_checks(
+        original.copy(),
+        make_schema(),
+        changes=changes,
+        df_original=original,
+    )
+
+    check = get_check(checks, "R2")
+
+    assert check["score"] is None
+
+    assert check["denominator"] == 0
+
+
+def test_human_provenance_wrong_record():
+
+    original = make_data()
+
+    reviewed = original.copy()
+
+    reviewed.loc[0, "Country"] = "PER"
+
+    changes = [
+        Change(
+            record_id="S002",
+            field="Country",
+            original="BRA",
+            final="PER",
+            agent="human_reviewer",
+            origin="human",
+            source_row=1,
+        )
+    ]
+
+    checks = fair_checks(
+        reviewed,
+        make_schema(),
+        changes=changes,
+        df_original=original,
+    )
+
+    assert get_check(
+        checks, "R2"
+    )["score"] == 0.0
+
+
+def make_review_scenario():
+
+    """Cria uma execução controlada com duas etapas.
+
+    O agente normaliza um país.
+    O pesquisador confirma uma associação ontológica.
+    """
+
+    schema = make_schema()
+
+    onto = make_ontology()
+
+    mapped = make_data()
+
+    mapped.loc[0, "Country"] = "Brasil"
+
+    automatic = mapped.copy(deep=True)
+
+    automatic.loc[0, "Country"] = "BRA"
+
+    automatic["Source_Tissue_ID"] = ["", ""]
+
+    automatic_changes = [
+        Change(
+            record_id="S001",
+            field="Country",
+            original="Brasil",
+            final="BRA",
+            agent="normalizador",
+            origin="rule",
+            source_row=1,
+        )
+    ]
+
+    suggestions = [
+        {
+            "record_id": "S001",
+            "source_row": 1,
+            "field": "Source_Tissue_ID",
+            "original": "",
+            "proposed": "UBERON:9900001",
+            "agent": "ontologico",
+            "status": "REVIEW_REQUIRED",
+            "justification": "Associação proposta.",
+            "timestamp": "2026-01-01T00:00:00+00:00",
+        }
+    ]
+
+    result = PipelineResult(
+        original=mapped.copy(deep=True),
+        mapped=mapped.copy(deep=True),
+        curated=automatic,
+        changes=automatic_changes,
+        suggestions=suggestions,
+    )
+
+    return result, schema, onto
+
+
+def test_review_fair_has_three_stages():
+
+    result, schema, onto = make_review_scenario()
+
+    review = apply_review(
+        result,
+        [],
+        schema,
+        onto,
+    )
+
+    evaluation = evaluate_review_fair(
+        result,
+        review,
+        schema,
+        onto,
+    )
+
+    assert set(evaluation["stages"]) == {
+        "T0",
+        "T1",
+        "T2",
+    }
+
+    assert set(evaluation["comparisons"]) == {
+        "automatic",
+        "human_review",
+    }
+
+
+def test_review_fair_separates_improvements():
+
+    result, schema, onto = make_review_scenario()
+
+    suggestion = prepare_review_queue(result)[0]
+
+    decision = ReviewDecision(
+        suggestion_id=suggestion["suggestion_id"],
+        action="APPROVE",
+        justification="Associação verificada.",
+    )
+
+    review = apply_review(
+        result,
+        [decision],
+        schema,
+        onto,
+    )
+
+    evaluation = evaluate_review_fair(
+        result,
+        review,
+        schema,
+        onto,
+    )
+
+    t0 = evaluation["stages"]["T0"]["checks"]
+
+    t1 = evaluation["stages"]["T1"]["checks"]
+
+    t2 = evaluation["stages"]["T2"]["checks"]
+
+    # A melhoria de formato pertence à etapa automática.
+
+    assert get_check(t0, "I1")["score"] == 0.75
+
+    assert get_check(t1, "I1")["score"] == 1.0
+
+    assert get_check(t2, "I1")["score"] == 1.0
+
+    # A melhoria ontológica pertence à etapa humana.
+
+    assert get_check(t0, "I2")["score"] == 0.0
+
+    assert get_check(t1, "I2")["score"] == 0.0
+
+    assert get_check(t2, "I2")["score"] == 0.5
+
+
+def test_review_fair_separates_provenance():
+
+    result, schema, onto = make_review_scenario()
+
+    suggestion = prepare_review_queue(result)[0]
+
+    decision = ReviewDecision(
+        suggestion_id=suggestion["suggestion_id"],
+        action="APPROVE",
+        justification="Conceito verificado.",
+    )
+
+    review = apply_review(
+        result,
+        [decision],
+        schema,
+        onto,
+    )
+
+    evaluation = evaluate_review_fair(
+        result,
+        review,
+        schema,
+        onto,
+    )
+
+    automatic = evaluation["provenance"]["automatic"]
+
+    human = evaluation["provenance"]["human_review"]
+
+    assert automatic["score"] == 1.0
+
+    assert automatic["denominator"] == 1
+
+    assert human["score"] == 1.0
+
+    assert human["denominator"] == 1
+
+
+def test_review_fair_without_human_changes():
+
+    result, schema, onto = make_review_scenario()
+
+    suggestion = prepare_review_queue(result)[0]
+
+    decision = ReviewDecision(
+        suggestion_id=suggestion["suggestion_id"],
+        action="REJECT",
+        justification="Evidência insuficiente.",
+    )
+
+    review = apply_review(
+        result,
+        [decision],
+        schema,
+        onto,
+    )
+
+    evaluation = evaluate_review_fair(
+        result,
+        review,
+        schema,
+        onto,
+    )
+
+    assert evaluation["comparisons"][
+        "human_review"
+    ]["delta"] == 0.0
+
+    assert evaluation["provenance"][
+        "human_review"
+    ]["score"] is None
+
+    assert evaluation["provenance"][
+        "human_review"
+    ]["denominator"] == 0
+
+    assert len(review.decisions) == 1

@@ -81,6 +81,15 @@ def _findable_checks(df, schema, blocked):
 
     idc = schema.id_column
 
+    if not idc:
+        return [
+            _check(cid, "Findable", description,
+                   status="NOT_EVALUATED",
+                   detail="Nenhum identificador operacional selecionado.")
+            for cid, description in [("F1", "Presença de identificadores"),
+                                     ("F2", "Unicidade dos identificadores")]
+        ]
+
     if idc in blocked:
 
         return [
@@ -242,6 +251,18 @@ def _interoperable_checks(df, schema, onto, blocked):
         ),
     )
 
+    if not any(
+        f.name in df.columns and f.name not in blocked
+        and f.target_col not in blocked
+        for f in schema.ontology_fields()
+    ):
+        return [format_check, _check(
+            "I2", "Interoperable",
+            "Cobertura de identificadores ontológicos válidos",
+            status="NOT_APPLICABLE",
+            detail="Nenhum campo ontológico aplicável.",
+        )]
+
     if onto is None:
 
         ontology_check = _check(
@@ -369,6 +390,11 @@ def _provenance_check(
 
     idc = schema.id_column
 
+    if not idc or idc in blocked or idc not in df.columns or idc not in df_original.columns:
+        return _check("R2", "Reusable", description,
+                      status="NOT_EVALUATED", aggregate=False,
+                      detail="Identificador operacional indisponível.")
+
     before_ids = _col(df_original, idc)
     after_ids = _col(df, idc)
 
@@ -390,7 +416,7 @@ def _provenance_check(
 
     for change in changes:
 
-        if change.origin not in {"rule", "llm"}:
+        if change.origin not in {"rule", "llm", "human"}:
             continue
 
         if change.original == change.final:
@@ -486,6 +512,9 @@ def _completeness_check(df, schema, blocked):
         if field.name in blocked:
             continue
 
+        if field.name not in df.columns or field.target_col in blocked:
+            continue
+
         for value in _col(df, field.name):
 
             total += 1
@@ -524,9 +553,18 @@ def fair_checks(
 
     """Calcula indicadores locais relacionados ao FAIR.
 
-    Para avaliar a proveniência, df_original deve ser
-    a tabela imediatamente anterior à curadoria,
-    após o mapeamento semântico.
+    Para avaliar a proveniência, df_original deve representar
+    a tabela imediatamente anterior à etapa avaliada.
+
+    Na curadoria automática:
+    df_original = metadados mapeados (T0)
+    df = metadados curados automaticamente (T1)
+
+    Na revisão humana:
+    df_original = metadados curados automaticamente (T1)
+    df = metadados revisados (T2)
+
+    Os indicadores não constituem certificação FAIR.
     """
 
     blocked = set(blocked_fields or [])
@@ -697,4 +735,191 @@ def compare_fair(before, after):
             "Indicadores operacionais locais. "
             "Não constituem certificação FAIR."
         ),
+    }
+    
+    
+# ============================================================
+# Avaliação FAIR da revisão humana
+# ============================================================
+
+def evaluate_review_fair(
+    result,
+    review,
+    schema,
+    onto=None,
+    license_declared="",
+):
+
+    """Avalia separadamente a contribuição da revisão humana.
+
+    T0: metadados mapeados.
+    T1: metadados curados automaticamente.
+    T2: metadados revisados pelo pesquisador.
+
+    A proveniência é avaliada por etapa, sem misturar
+    alterações automáticas e humanas.
+    """
+
+    schema = getattr(result, "operational_schema", None) or schema
+    blocked = result.blocked_fields
+
+    # --------------------------------------------------------
+    # T0 — Antes da curadoria automática
+    # --------------------------------------------------------
+
+    mapped_checks = fair_checks(
+        result.mapped,
+        schema,
+        onto=onto,
+        license_declared=license_declared,
+        blocked_fields=blocked,
+    )
+
+    # --------------------------------------------------------
+    # T1 — Depois da curadoria automática
+    # --------------------------------------------------------
+
+    automatic_checks = fair_checks(
+        result.curated,
+        schema,
+        onto=onto,
+        license_declared=license_declared,
+        changes=result.changes,
+        df_original=result.mapped,
+        blocked_fields=blocked,
+    )
+
+    # --------------------------------------------------------
+    # T2 — Depois da revisão humana
+    # --------------------------------------------------------
+
+    reviewed_checks = fair_checks(
+        review.curated,
+        schema,
+        onto=onto,
+        license_declared=license_declared,
+        changes=review.changes,
+        df_original=result.curated,
+        blocked_fields=blocked,
+    )
+
+    # --------------------------------------------------------
+    # Comparações independentes
+    # --------------------------------------------------------
+
+    automatic_comparison = compare_fair(
+        mapped_checks,
+        automatic_checks,
+    )
+
+    human_comparison = compare_fair(
+        automatic_checks,
+        reviewed_checks,
+    )
+
+    return {
+        "stages": {
+            "T0": {
+                "description": "Metadados mapeados",
+                "checks": mapped_checks,
+                "score": fair_score(mapped_checks),
+            },
+            "T1": {
+                "description": "Curadoria automática",
+                "checks": automatic_checks,
+                "score": fair_score(automatic_checks),
+            },
+            "T2": {
+                "description": "Revisão humana",
+                "checks": reviewed_checks,
+                "score": fair_score(reviewed_checks),
+            },
+        },
+        "comparisons": {
+            "automatic": automatic_comparison,
+            "human_review": human_comparison,
+        },
+        "provenance": {
+            "automatic": next(
+                check
+                for check in automatic_checks
+                if check["id"] == "R2"
+            ),
+            "human_review": next(
+                check
+                for check in reviewed_checks
+                if check["id"] == "R2"
+            ),
+        },
+        "disclaimer": (
+            "Indicadores operacionais locais relacionados "
+            "aos princípios FAIR. A proveniência é avaliada "
+            "separadamente para cada etapa. Os resultados "
+            "não constituem certificação FAIR."
+        ),
+    }
+
+
+# Avaliação descritiva: interface pública para os novos relatórios.
+def describe_fair(result, schema=None, onto=None, *, review=None):
+    """Organiza evidências observadas, sem atribuir conformidade ou nota FAIR.
+
+    A exportação e a publicação externa não são verificadas aqui.
+    As funções anteriores permanecem apenas para compatibilidade temporária.
+    """
+    schema = getattr(result, "operational_schema", None) or schema
+    if schema is None:
+        raise ValueError("Informe o esquema operacional.")
+    original = result.original
+    final = review.curated if review is not None else result.curated
+    previous = result.curated if review is not None else result.mapped
+    changes = review.changes if review is not None else result.changes
+    blocked = set(result.blocked_fields)
+    idc = schema.id_column
+    identifier_preserved = None
+    if idc and idc in result.mapped.columns and idc in final.columns:
+        identifier_preserved = result.mapped[idc].reset_index(drop=True).equals(
+            final[idc].reset_index(drop=True))
+    checks = fair_checks(final, schema, onto=onto, changes=changes,
+                         df_original=previous, blocked_fields=blocked)
+    by_id = {check['id']: check for check in checks}
+
+    def evidence(cid):
+        return {k: v for k, v in by_id[cid].items()
+                if k not in {'id', 'principle', 'aggregate'}}
+
+    return {
+        'method': 'descriptive_evidence',
+        'stage': 'T2' if review is not None else 'T1',
+        'Findable': {
+            'question': 'Os registros podem ser identificados localmente?',
+            'identifier': idc or None,
+            'identifier_preserved': identifier_preserved,
+            'presence': evidence('F1'),
+            'local_uniqueness': evidence('F2'),
+            'limitation': 'Persistência global e indexação externa não avaliadas.',
+        },
+        'Accessible': {
+            'question': 'Os resultados podem ser recuperados e disponibilizados?',
+            'data_references': evidence('A1'),
+            'export_verified': None,
+            'limitation': 'Exportação efetiva deve ser verificada no relatório de saída; publicação e protocolos externos não avaliados.',
+        },
+        'Interoperable': {
+            'question': 'Os resultados utilizam estruturas e vocabulários compartilhados?',
+            'active_fields': schema.names(),
+            'format_validity': evidence('I1'),
+            'ontology_coverage': evidence('I2'),
+            'limitation': 'Validade formal não comprova equivalência semântica nem integração externa.',
+        },
+        'Reusable': {
+            'question': 'As operações podem ser compreendidas e rastreadas?',
+            'original_rows': len(original),
+            'output_rows': len(final),
+            'original_columns_retained': all(c in final.columns for c in original.columns),
+            'provenance': evidence('R2'),
+            'limitation': 'Preservação estrutural não implica igualdade de todos os valores; direitos de reutilização não avaliados.',
+        },
+        'quality': {'completeness': evidence('Q1')},
+        'disclaimer': 'Evidências locais de contribuição aos princípios FAIR, sem certificação ou pontuação global.',
     }

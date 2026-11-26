@@ -14,8 +14,12 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from .tabular import write_table
-from .fair import fair_checks, compare_fair
-
+from .fair import (
+    describe_fair,
+    fair_checks,
+    compare_fair,
+    evaluate_review_fair,
+)
 
 # ============================================================
 # Funções auxiliares
@@ -99,7 +103,7 @@ def _applied_changes(changes):
     return [
         change
         for change in changes
-        if change.origin in {"rule", "llm"}
+        if change.origin in {"rule", "llm", "human"}
         and change.original != change.final
     ]
 
@@ -129,6 +133,7 @@ def _build_report(
     diagnostics=None,
     mapping=None,
     suggestions=None,
+    fair_description=None,
 ):
 
     applied = _applied_changes(changes)
@@ -322,65 +327,27 @@ def _build_report(
 
         lines.extend([
             "",
-            "Nenhuma alteração automática aplicada.",
+            "Nenhuma alteração aplicada nesta etapa.",
         ])
 
     # --------------------------------------------------------
     # Indicadores FAIR
     # --------------------------------------------------------
 
-    if fair_report is not None:
-
-        comparison = fair_report["comparison"]
-
-        lines.extend([
-            "",
-            "## Indicadores relacionados ao FAIR",
-            "",
-            (
-                "- Índice exploratório antes: "
-                + _format_score(
-                    comparison["score_before"]
-                )
-            ),
-            (
-                "- Índice exploratório depois: "
-                + _format_score(
-                    comparison["score_after"]
-                )
-            ),
-            "",
-            "| ID | Indicador | Antes | Depois |",
-            "|---|---|---:|---:|",
-        ])
-
-        for item in comparison["comparisons"]:
-
-            description = _markdown_cell(
-                item["description"]
-            )
-
-            before = _format_score(
-                item["before"]
-            )
-
-            after = _format_score(
-                item["after"]
-            )
-
-            lines.append(
-                f"| {item['id']} | "
-                f"{description} | "
-                f"{before} | {after} |"
-            )
-
-        lines.extend([
-            "",
-            "Indicadores operacionais locais.",
-            "",
-            "Os resultados não constituem "
-            "certificação FAIR.",
-        ])
+    if fair_description is not None:
+        lines.extend(["", "## Contribuições aos princípios FAIR", ""])
+        for dimension in ("Findable", "Accessible", "Interoperable", "Reusable"):
+            evidence = fair_description[dimension]
+            lines.extend(["", f"### {dimension}", "", evidence["question"], ""])
+            for key, value in evidence.items():
+                if key in {"question", "limitation"}:
+                    continue
+                if isinstance(value, dict):
+                    value = {k: v for k, v in value.items() if k != "score"}
+                lines.append(f"- {key}: {_markdown_cell(value)}")
+            lines.append(f"- Limitação: {evidence['limitation']}")
+        lines.extend(["", fair_description["disclaimer"]])
+        lines.append("Os resultados não constituem certificação FAIR.")
 
     # --------------------------------------------------------
     # Métricas experimentais
@@ -431,6 +398,7 @@ def write_run(
     diagnostics=None,
     mapping=None,
     suggestions=None,
+    fair_description=None,
 ):
 
     """Exporta os resultados de uma execução.
@@ -528,6 +496,14 @@ def write_run(
             fair_report,
         )
 
+    if fair_description is not None:
+        fair_description = dict(fair_description)
+        fair_description["Accessible"] = {
+            **fair_description["Accessible"],
+            "exported_formats": ["TSV", "JSON"],
+        }
+        _write_json(out / "fair_description.json", fair_description)
+
     # Relatório textual
 
     report = _build_report(
@@ -536,6 +512,7 @@ def write_run(
         meta,
         metrics=metrics,
         fair_report=fair_report,
+        fair_description=fair_description,
         diagnostics=diagnostics,
         mapping=mapping,
         suggestions=suggestions,
@@ -568,6 +545,7 @@ def write_curation_result(
     Não depende de dataset de referência.
     """
 
+    schema = getattr(result, "operational_schema", None) or schema
     blocked = result.blocked_fields
 
     before = fair_checks(
@@ -616,4 +594,289 @@ def write_curation_result(
         diagnostics=diagnostics,
         mapping=mapping,
         suggestions=result.suggestions,
+        fair_description=describe_fair(result, schema, onto),
     )
+ 
+# ============================================================
+# Exportação da revisão humana
+# ============================================================
+
+def write_review_result(
+    out_dir,
+    result,
+    review,
+    schema,
+    onto=None,
+    license_declared="",
+    meta=None,
+    *,
+    automatic_dir=None,
+):
+
+    """Exporta os resultados da revisão humana.
+
+    A revisão é armazenada separadamente da execução
+    automática, preservando os resultados experimentais.
+
+    changes.jsonl contém exclusivamente as alterações
+    humanas realizadas entre T1 e T2.
+
+    review_decisions.json contém todas as decisões
+    concluídas, incluindo rejeições.
+
+    review_fair.json contém a avaliação das três etapas:
+    T0, T1 e T2.
+    """
+
+    out = Path(out_dir)
+
+    # --------------------------------------------------------
+    # Proteção dos resultados automáticos
+    # --------------------------------------------------------
+
+    if automatic_dir is not None:
+
+        automatic_path = Path(
+            automatic_dir
+        ).resolve()
+
+        review_path = out.resolve()
+
+        if review_path == automatic_path:
+
+            raise ValueError(
+                "A revisão não pode sobrescrever "
+                "a execução automática."
+            )
+
+    if out.exists():
+
+        if not out.is_dir():
+
+            raise ValueError(
+                "O destino da revisão não é um diretório."
+            )
+
+        if any(out.iterdir()):
+
+            raise ValueError(
+                "O diretório da revisão não está vazio."
+            )
+
+    # --------------------------------------------------------
+    # Avaliação FAIR por etapas
+    # --------------------------------------------------------
+
+    schema = getattr(result, "operational_schema", None) or schema
+    evaluation = evaluate_review_fair(
+        result,
+        review,
+        schema,
+        onto=onto,
+        license_declared=license_declared,
+    )
+
+    before = evaluation["stages"]["T1"]["checks"]
+
+    after = evaluation["stages"]["T2"]["checks"]
+
+    # --------------------------------------------------------
+    # Mapeamento e diagnósticos
+    # --------------------------------------------------------
+
+    mapping = {
+        "matches": result.mapping_matches,
+        "conflicts": result.mapping_conflicts,
+        "blocked_fields": result.blocked_fields,
+        "validation": result.mapping_validation,
+    }
+
+    diagnostics = {
+        "before": result.diagnostics_after,
+        "after": review.diagnostics,
+    }
+
+    # --------------------------------------------------------
+    # Metadados da execução
+    # --------------------------------------------------------
+
+    execution_meta = {
+        **(meta or {}),
+        **review.metadata,
+        "condition": "human_review",
+        "stage": "T2",
+        "reference_stage": "T1",
+        "license_declared": license_declared,
+        "automatic_run_directory": (
+            str(Path(automatic_dir).resolve())
+            if automatic_dir is not None
+            else None
+        ),
+        "automatic_run_metadata": result.metadata,
+    }
+
+    # --------------------------------------------------------
+    # Exportação dos resultados revisados
+    # --------------------------------------------------------
+
+    out = write_run(
+        out_dir=out,
+        df_out=review.curated,
+        changes=review.changes,
+        meta=execution_meta,
+        fair_before={"checks": before},
+        fair_after={"checks": after},
+        diagnostics=diagnostics,
+        mapping=mapping,
+        suggestions=review.pending,
+        fair_description=describe_fair(result, schema, onto, review=review),
+    )
+
+    # --------------------------------------------------------
+    # Registro das decisões humanas
+    # --------------------------------------------------------
+
+    _write_json(
+        out / "review_decisions.json",
+        review.decisions,
+    )
+
+    # --------------------------------------------------------
+    # Avaliação completa das três etapas
+    # --------------------------------------------------------
+
+    _write_json(
+        out / "review_fair.json",
+        evaluation,
+    )
+
+    # --------------------------------------------------------
+    # Complemento do relatório textual
+    # --------------------------------------------------------
+
+    lines = [
+        "",
+        "## Revisão humana — Human-in-the-Loop",
+        "",
+        "A revisão foi realizada sobre uma cópia "
+        "dos metadados curados automaticamente.",
+        "",
+        "| Indicador | Quantidade |",
+        "|---|---:|",
+        (
+            "| Sugestões disponíveis | "
+            f"{review.metadata.get('total_suggestions', 0)} |"
+        ),
+        (
+            "| Sugestões aprovadas | "
+            f"{review.metadata.get('approved', 0)} |"
+        ),
+        (
+            "| Sugestões editadas | "
+            f"{review.metadata.get('edited', 0)} |"
+        ),
+        (
+            "| Sugestões rejeitadas | "
+            f"{review.metadata.get('rejected', 0)} |"
+        ),
+        (
+            "| Sugestões pendentes | "
+            f"{review.metadata.get('pending_suggestions', 0)} |"
+        ),
+        (
+            "| Alterações humanas aplicadas | "
+            f"{len(review.changes)} |"
+        ),
+        "",
+        "### Decisões humanas",
+        "",
+        "| Registro | Campo | Decisão | Original | Final | Justificativa |",
+        "|---|---|---|---|---|---|",
+    ]
+
+    for decision in review.decisions:
+
+        values = [
+            decision.get("record_id", ""),
+            decision.get("field", ""),
+            decision.get("decision", ""),
+            decision.get("original", ""),
+            decision.get("final", ""),
+            decision.get("justification", ""),
+        ]
+
+        lines.append(
+            "| "
+            + " | ".join(
+                _markdown_cell(value)
+                for value in values
+            )
+            + " |"
+        )
+
+    if not review.decisions:
+
+        lines.extend([
+            "",
+            "Nenhuma decisão humana concluída.",
+        ])
+
+    lines.extend([
+        "", "### Etapas da curadoria", "",
+        "- T0 → T1: Curadoria automática.",
+        "- T1 → T2: Revisão humana.",
+    ])
+
+    lines.extend([
+        "",
+        "### Proveniência por etapa",
+        "",
+        "| Etapa | Alterações registradas | Total | Cobertura |",
+        "|---|---:|---:|---:|",
+    ])
+
+    for key, label in [
+        ("automatic", "Curadoria automática"),
+        ("human_review", "Revisão humana"),
+    ]:
+
+        check = evaluation["provenance"][key]
+
+        numerator = check["numerator"]
+
+        denominator = check["denominator"]
+
+        lines.append(
+            f"| {label} | "
+            f"{numerator if numerator is not None else '-'} | "
+            f"{denominator if denominator is not None else '-'} | "
+            f"{_format_score(check['score'])} |"
+        )
+
+    lines.extend([
+        "",
+        "### Limitações",
+        "",
+        "- A revisão humana não comprova automaticamente "
+        "a correção científica das decisões.",
+        "- Sugestões rejeitadas permanecem registradas, "
+        "mas não representam alterações nos metadados.",
+        "- Diagnósticos sem sugestões concretas podem "
+        "exigir investigação e correção externa.",
+        "- Os resultados revisados não substituem os "
+        "resultados automáticos dos experimentos.",
+        "- Os indicadores não constituem certificação FAIR.",
+    ])
+
+    with open(
+        out / "report.md",
+        "a",
+        encoding="utf-8",
+    ) as file:
+
+        file.write(
+            "\n".join(lines) + "\n"
+        )
+
+    return out
+   
