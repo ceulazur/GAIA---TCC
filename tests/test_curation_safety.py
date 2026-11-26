@@ -291,7 +291,7 @@ def test_agent_does_not_invent_missing_columns():
     assert "Latitude" not in rows[0]
 
 
-def test_agent_bp_suggestion_not_applied():
+def test_agent_abstains_from_ambiguous_bp_conversion():
 
     ctx = Ctx(
         schema=make_agent_schema(),
@@ -314,10 +314,19 @@ def test_agent_bp_suggestion_not_applied():
         use_llm=True,
     )
 
+    # A informação original deve ser preservada.
     assert rows[0]["Date_BC_AD_Median"] == "3500 BP"
 
-    assert len(ctx.suggestions) == 1
+    # Não deve produzir uma conversão sem
+    # contexto cronológico suficiente.
+    assert len(ctx.suggestions) == 0
 
+    # A abstenção deve ser registrada na proveniência.
+    assert any(
+        change.field == "Date_BC_AD_Median"
+        and change.origin == "abstain"
+        for change in ctx.changes
+    )
 
 def test_ontology_preserves_original_description():
 
