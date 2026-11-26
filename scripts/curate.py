@@ -108,7 +108,13 @@ def parse_args():
     parser.add_argument(
         "--license",
         default="",
-        help="Licença declarada na documentação do dataset.",
+        help="Informação opcional sobre a licença declarada na fonte.",
+    )
+
+    parser.add_argument(
+        "--id-column",
+        default=None,
+        help="Identificador operacional explícito (nome após mapeamento).",
     )
 
     parser.add_argument(
@@ -359,14 +365,25 @@ def execute(args):
         ),
         descriptions=descriptions,
         mapping_decisions=decisions,
+        dynamic_schema=True,
+        id_column=args.id_column,
     )
 
     # --------------------------------------------------------
     # 6. Metadados da execução
     # --------------------------------------------------------
 
+    schema = result.operational_schema
+    print(f"Identificador operacional: {schema.id_column}")
+    print(f"Campos ativos: {schema.names()}")
+    for warning in result.schema_resolution.get("warnings", []):
+        print(f"[GAIA] Aviso: {warning}")
+
     meta = {
         "condition": "curation",
+        "schema_resolution": result.schema_resolution,
+        "operational_id_column": schema.id_column,
+        "requested_id_column": args.id_column,
         "input": str(args.input),
         "config": str(args.config),
         "vocabulary": str(args.vocabulary),
@@ -397,7 +414,7 @@ def execute(args):
     # --------------------------------------------------------
 
     print_stage(
-        "Calculando indicadores FAIR "
+        "Organizando evidências relacionadas ao FAIR "
         "e exportando resultados..."
     )
 
