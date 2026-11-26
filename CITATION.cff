@@ -1,0 +1,35 @@
+cff-version: 1.2.0
+
+message: "If you use this software, please cite it using the following metadata."
+
+title: "GAIA: Um Sistema Multiagente Utilizando Princípios FAIR para a Curadoria de Metadados de DNA Antigo"
+
+type: software
+
+authors:
+  - family-names: "Oliveira"
+    given-names: "Jhordanna Gonçalves de"
+    affiliation: "Universidade Federal do Ceará"
+
+version: "0.1.1-tcc"
+
+repository-code: "https://github.com/ceulazur/GAIA---TCC"
+
+url: "https://github.com/ceulazur/GAIA---TCC/tree/v0.1.1-tcc"
+
+abstract: >
+  Sistema multiagente híbrido destinado à curadoria,
+  normalização e ao enriquecimento ontológico de
+  metadados de DNA antigo humano, orientado pelos
+  princípios FAIR.
+
+keywords:
+  - Ancient DNA
+  - Metadata Curation
+  - Multi-Agent Systems
+  - FAIR Principles
+  - Bioinformatics
+  - Ontologies
+  - Large Language Models
+  - Data Quality
+  - Archaeogenomics
