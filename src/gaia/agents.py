@@ -317,7 +317,7 @@ def _complex_anatomy(text):
 
     if any(
         marker in text
-        for marker in (";", "/", "+", "&", "(", ")")
+        for marker in (";", "/", "+", "&")
     ):
         return True
 
@@ -577,6 +577,16 @@ class NormalizadorAgent:
 
                     continue
 
+                # BP sem contexto de calibração não admite conversão segura.
+                if f.kind == "year" and re.search(r"\bB\.?\s*P\.?\b", cleaned, re.IGNORECASE):
+                    ctx.log(
+                        rid, f.name, raw, raw, self.name,
+                        "abstain", "BP_CONTEXT_REQUIRED",
+                        why="Data BP exige contexto cronológico e de calibração.",
+                        source_row=position,
+                    )
+                    continue
+
                 # Mantém o original até existir uma decisão.
 
                 pending[f.name].append(
@@ -700,14 +710,8 @@ class NormalizadorAgent:
                     # Datas e coordenadas que não puderam
                     # ser resolvidas por regras exigem revisão.
 
-                    requires_review = (
-                        f.kind in {"year", "coord"}
-                        or (
-                            f.kind == "country"
-                            and clean(raw).casefold()
-                            == "korea"
-                        )
-                    )
+                    # Validade de formato não comprova equivalência semântica.
+                    requires_review = f.kind in {"year", "coord"}
 
                     if valid and requires_review:
 
@@ -961,35 +965,7 @@ class OntologicoAgent:
 
                 if not onto.has(tid):
                     continue
-
-                # Escolhas aproximadas exigem revisão humana.
-
-                if rule_id == "LLM_CHOOSE":
-
-                    ctx.suggest(
-                        rid,
-                        f.target_col,
-                        existing,
-                        tid,
-                        self.name,
-                        why,
-                        source_row=position,
-                    )
-
-                    ctx.log(
-                        rid,
-                        f.target_col,
-                        existing,
-                        existing,
-                        self.name,
-                        "abstain",
-                        "ONTOLOGY_REVIEW_REQUIRED",
-                        why=why,
-                        source_row=position,
-                    )
-
-                    continue
-
+                
                 # Preserva o texto original e acrescenta
                 # o identificador em uma coluna separada.
 

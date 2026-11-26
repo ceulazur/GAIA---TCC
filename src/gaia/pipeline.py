@@ -15,6 +15,7 @@ from time import perf_counter
 import pandas as pd
 
 from . import rules
+from .schema import Schema
 
 from .agents import (
     SYSTEM,
@@ -141,6 +142,10 @@ class PipelineResult:
     metadata: dict = field(
         default_factory=dict
     )
+
+    operational_schema: Schema | None = None
+
+    schema_resolution: dict = field(default_factory=dict)
 
 
 # ============================================================
@@ -680,6 +685,8 @@ def run_pipeline_detailed(
     descriptions=None,
     mapping_decisions=None,
     mapping_matches=None,
+    dynamic_schema=False,
+    id_column=None,
 ):
 
     """Executa a curadoria e retorna o resultado completo.
@@ -765,6 +772,25 @@ def run_pipeline_detailed(
     blocked = set(
         validation["blocked_fields"]
     )
+
+    resolution_metadata = {}
+    if dynamic_schema or id_column is not None:
+        from .schema import resolve_schema
+
+        resolution = resolve_schema(
+            mapped, schema, blocked_fields=blocked,
+            id_column=id_column,
+        )
+        schema = resolution.schema
+        resolution_metadata = resolution.to_dict()
+
+        # Não executar curadoria sem ID até integrar a
+        # rastreabilidade por posição de linha.
+        if not schema.id_column:
+            raise ValueError(
+                "Nenhum identificador elegível. Confirme o "
+                "mapeamento ou selecione uma coluna única e completa."
+            )
 
     # --------------------------------------------------------
     # 3. Contexto compartilhado
@@ -983,6 +1009,10 @@ def run_pipeline_detailed(
         "llm_available": llm is not None,
         "ontology_available": onto is not None,
         "mapping_enabled": vocabulary is not None,
+        "dynamic_schema": bool(dynamic_schema or id_column is not None),
+        "operational_id_column": schema.id_column,
+        "operational_fields": schema.names(),
+        "schema_resolution": resolution_metadata,
         "records": len(original),
         "original_columns": len(original.columns),
         "mapped_columns": len(mapped.columns),
@@ -1010,6 +1040,8 @@ def run_pipeline_detailed(
         blocked_fields=sorted(blocked),
         mapping_validation=validation,
         metadata=metadata,
+        operational_schema=schema,
+        schema_resolution=resolution_metadata,
     )
 
 

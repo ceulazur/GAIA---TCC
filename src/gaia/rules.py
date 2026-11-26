@@ -9,8 +9,12 @@ devem inferir informações científicas desconhecidas.
 """
 
 import re
+import math
 
 from .countries import country_to_iso3, iso3_valid
+
+# Contrato interno do GAIA; não equivale à validação de um .janno.
+COUNTRY_TARGET_STANDARD = "ISO 3166-1 alpha-3"
 from .textutil import clean, strip_accents
 
 
@@ -60,7 +64,7 @@ def norm_sex(value):
 # ============================================================
 
 _YEAR_RE = re.compile(
-    r"(?:(ad|ce|bce|bc|bp)\s*)?"
+    r"(?:(ad|ce|bce|bc|bp|a\.?\s?c\.?|d\.?\s?c\.?)\s*)?"
     r"(-?\d{1,6})(?:[.,]0+)?"
     r"\s*(ad|ce|bce|bc|bp|a\.?\s?c\.?|d\.?\s?c\.?)?"
 )
@@ -191,7 +195,8 @@ def parse_coord_float(value):
 
         # Minutos e segundos devem ser inferiores a 60.
         if not (
-            0 <= minutes < 60
+            math.isfinite(degrees)
+            and 0 <= minutes < 60
             and 0 <= seconds < 60
         ):
             return None
@@ -218,6 +223,9 @@ def parse_coord_float(value):
         number = m.group(1)
 
         v = float(number.replace(",", "."))
+
+        if not math.isfinite(v):
+            return None
 
         hemisphere = (m.group(2) or "").upper()
 
@@ -353,6 +361,7 @@ def normalize_value(field, value):
 
     if field.kind == "country":
 
+        # Formato interno ISO3, não conformidade com o esquema de origem.
         # Não resolver automaticamente nomes ambíguos.
         if clean(value).casefold() == "korea":
             return None
@@ -421,6 +430,9 @@ def is_valid_target(field, value, onto=None) -> bool:
             return False
 
         x = float(v)
+
+        if not math.isfinite(x):
+            return False
 
         return (
             (field.min is None or x >= field.min)

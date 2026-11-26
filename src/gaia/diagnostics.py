@@ -686,6 +686,9 @@ def summarize_diagnostics(diagnostics):
 
     return {
         "total_diagnostics": len(diagnostics),
+        "review_required": sum(d.status == "REVIEW_REQUIRED" for d in diagnostics),
+        "informational": sum(d.severity == "INFO" for d in diagnostics),
+        "unmapped_columns": sum(d.code == "D13" for d in diagnostics),
         "affected_records": len(affected_rows),
         "by_code": dict(Counter(
             diagnostic.code
@@ -795,6 +798,12 @@ def run_diagnostics(
         "columns": len(df.columns),
         "summary": summary,
         "completeness": completeness,
+        "scope": {
+            "identifier": schema.id_column,
+            "configured_fields": schema.names(),
+            "present_fields": [name for name in schema.names() if name in df.columns],
+            "absent_fields": [name for name in schema.names() if name not in df.columns],
+        },
         "checks": {
             "structure": "EXECUTED",
             "identification": (
@@ -803,9 +812,15 @@ def run_diagnostics(
                 else "SKIPPED"
             ),
             "availability": (
-                "EXECUTED" if include_missing else "SKIPPED"
+                "EXECUTED" if include_missing and any(
+                    name in df.columns for name in schema.names()
+                ) else "SKIPPED"
             ),
-            "format": "EXECUTED",
+            "format": (
+                "EXECUTED" if any(
+                    field.name in df.columns for field in schema.plain_fields()
+                ) else "SKIPPED"
+            ),
             "geography": (
                 "EXECUTED"
                 if {"Latitude", "Longitude"}.issubset(df.columns)
@@ -821,7 +836,10 @@ def run_diagnostics(
                 else "SKIPPED"
             ),
             "ontology": (
-                "EXECUTED" if onto is not None else "SKIPPED"
+                "EXECUTED" if onto is not None and any(
+                    field.name in df.columns
+                    for field in schema.ontology_fields()
+                ) else "SKIPPED"
             ),
             "semantic_mapping": (
                 "EXECUTED"
