@@ -1,0 +1,20 @@
+name: NCBI_SRA
+entity: sequencing_run
+
+recognition:
+  columns:
+    - Run
+    - BioSample
+    - Experiment
+
+identifier:
+  preferred: Run
+
+mapping:
+  Run: Run_ID
+  BioSample: Sample_ID
+  Experiment: Experiment_ID
+  sex: Reported_Sex
+  Platform: Sequencing_Platform
+
+preserve_unmapped: true
