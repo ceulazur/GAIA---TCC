@@ -1,0 +1,61 @@
+text,count,uberon_id,uberon_label,rationale
+petrous (cochlea),8029,UBERON:0001694,petrous part of temporal bone,sampled element is the petrous portion; cochlea denotes the drilled otic-capsule region
+tooth,4864,UBERON:0001091,calcareous tooth,
+tooth (molar),412,UBERON:0003655,molar tooth,
+bone,336,UBERON:0001474,bone element,generic bone element
+long bone,329,UBERON:0002495,long bone,
+unknown,132,,,EXCLUDED: multiple/unknown/non-anatomical; no single correct ID
+bone (phalanx),128,UBERON:0003221,phalanx,
+cranial bone,111,UBERON:0004766,cranial bone,
+multiple elements (petrous; tooth),100,,,EXCLUDED: multiple/unknown/non-anatomical; no single correct ID
+long bone (femur),91,UBERON:0000981,femur,
+petrous (right),87,UBERON:0001694,petrous part of temporal bone,laterality not encoded
+tooth (canine),51,UBERON:0003674,cuspid,
+long bone (tibia),47,UBERON:0000979,tibia,
+tooth (premolar),38,UBERON:0007120,premolar tooth,
+bone (rib),32,UBERON:0002228,rib,
+tooth (incisor),32,UBERON:0001098,incisor tooth,
+long bone (humerus),27,UBERON:0000976,humerus,
+petrous (bone),25,UBERON:0001694,petrous part of temporal bone,
+petrous,22,UBERON:0001694,petrous part of temporal bone,
+petrous (left),21,UBERON:0001694,petrous part of temporal bone,laterality not encoded
+bone (mandible),20,UBERON:0001684,mandible,
+bone (metatarsal),19,UBERON:0001448,metatarsal bone,
+bone (metacarpal),13,UBERON:0002374,metacarpal bone,
+cranial bone (temporal),13,UBERON:0001678,temporal bone,
+ossicle,13,UBERON:0001686,auditory ossicle bone,auditory ossicle in aDNA sampling context
+other (hair),11,UBERON:0001037,strand of hair,
+ossicle (incus),11,UBERON:0001688,incus bone,
+multiple elements (tooth; bone),10,,,EXCLUDED: multiple/unknown/non-anatomical; no single correct ID
+other (blood),10,UBERON:0000178,blood,
+bone (vertebra),9,UBERON:0002412,vertebra,
+long bone (ulna),9,UBERON:0001424,ulna,
+"multiple elements (tooth, bone)",9,,,EXCLUDED: multiple/unknown/non-anatomical; no single correct ID
+bone (tibia),8,UBERON:0000979,tibia,
+bone (patella),7,UBERON:0002446,patella,
+multiple elements (tooth; temporal),6,,,EXCLUDED: multiple/unknown/non-anatomical; no single correct ID
+bone (petrous),6,UBERON:0001694,petrous part of temporal bone,
+long bone (limb bones),6,UBERON:0003606,limb long bone,limb long bone
+multiple elements (petrous; molar),5,,,EXCLUDED: multiple/unknown/non-anatomical; no single correct ID
+bone (tarsal),5,UBERON:0001447,tarsal bone,
+(Phalanx),5,UBERON:0003221,phalanx,
+bone (clavicle),4,UBERON:0001105,clavicle bone,
+long bone (radius),4,UBERON:0001423,radius bone,
+bone (carpal),4,UBERON:0001435,carpal bone,
+other (calculus),4,,,EXCLUDED: multiple/unknown/non-anatomical; no single correct ID
+bone (long bone),4,UBERON:0002495,long bone,
+(Talus),4,UBERON:0002395,talus,
+multiple elements (premolar; molar),3,,,EXCLUDED: multiple/unknown/non-anatomical; no single correct ID
+multiple elements (premolar; petrous; long bone),3,,,EXCLUDED: multiple/unknown/non-anatomical; no single correct ID
+long bone (fibula),3,UBERON:0001446,fibula,
+bone (metapodial),3,UBERON:0003821,metapodium bone,
+multiple elements (petrous; femur),2,,,EXCLUDED: multiple/unknown/non-anatomical; no single correct ID
+bone (talus),2,UBERON:0002395,talus,
+multiple elements (canine; canine),2,,,EXCLUDED: multiple/unknown/non-anatomical; no single correct ID
+multiple elements (molar; long bone),2,,,EXCLUDED: multiple/unknown/non-anatomical; no single correct ID
+cranial bone (parietal),2,UBERON:0000210,tetrapod parietal bone,tetrapod parietal bone
+petrous (cochlea and semicircular canals),2,UBERON:0001694,petrous part of temporal bone,otic capsule within petrous part
+ossicle (malleus),2,UBERON:0001689,malleus bone,
+other (saliva),2,UBERON:0001836,saliva,
+multiple elements (incisor; canine),2,,,EXCLUDED: multiple/unknown/non-anatomical; no single correct ID
+bone (scapula),1,UBERON:0006849,scapula,
