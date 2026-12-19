@@ -1,0 +1,110 @@
+# GAIA rawness guard for nf-core/eager (Nextflow DSL2)
+
+Pre-eager check that stops nf-core/eager 2.x from merging **mapped/processed exports** (R3/R4
+FASTQ dumped from a BAM, deduplicated or MAPQ-filtered reads, BAM inputs) with **raw reads**
+(R0-R2) under one `Sample_Name`. Mixing them silently invalidates endogenous %, complexity
+(preseq), duplication, damage and contamination estimates.
+
+Each input file is tagged by the stdlib-only `gaia.rawness` package (`../src/gaia/rawness`), the
+calls are merged, and the eager TSV is checked by `gaia.rawness guard`. A STOP verdict fails the
+run (non-zero exit), so nf-core/eager never starts.
+
+```
+ --input eager.tsv ───────────────┐                 (or)  --fastq_glob 'raw/**/*.fastq.gz'
+   (rows -> [meta, R1/R2 | BAM])  │                          │ <ind>__<RUN>[_1|_2].fastq.gz
+                                  │                          ├──> eager_input.draft.tsv
+                                  ▼                          ▼
+ --prior calls.tsv,...  ──>  GAIA_RAWNESS_TAG  (one task per row/run; head of file only;
+ --bwa_index (string)  ──>        │             prior calls with evidence_rank >= 3 reused)
+                                  ▼
+                          GAIA_RAWNESS_MERGE  ──> rawness_tags.tsv, rawness_report.md
+                                  │
+                                  ▼
+ eager TSV (input or draft) ─> GAIA_RAWNESS_GUARD ─┬─ PASS (exit 0) ─> eager_input.guarded.tsv
+                                                   │                    (input TSV, unchanged)
+                                                   └─ STOP (exit 2) ─> task fails, run terminates,
+                                                                       rawness_guard.md on stderr
+                                  ▼
+          scripts/run_eager_guarded.sh: nextflow run nf-core/eager --input eager_input.guarded.tsv
+```
+
+## Usage
+
+```bash
+# Guard an existing nf-core/eager TSV
+nextflow run nextflow/main.nf -profile standard \
+    --input eager_input.tsv --prior prior_calls.tsv --outdir guard_results
+
+# Start from FASTQ files named <individual>__<RUN>[_1|_2].fastq.gz (draft eager TSV is generated)
+nextflow run nextflow/main.nf -profile conda \
+    --fastq_glob 'raw/**/*.fastq.gz' --bwa_index /ref/hs37d5.fa --outdir guard_results
+
+# Guard, then run nf-core/eager only on PASS (arguments after `--` go to eager)
+scripts/run_eager_guarded.sh --input eager_input.tsv --outdir guard_results -profile standard \
+    -- -profile docker --fasta /ref/hs37d5.fa --outdir eager_results
+```
+
+`run_eager_guarded.sh` exits 2 (and prints the report path) on STOP. Environment:
+`EAGER_REVISION` (default `2.5.3`), `NEXTFLOW_CMD` (nextflow executable; `NXF_BIN` is reserved by
+Nextflow), `EAGER_DRY_RUN=1` (run the guard, only print the eager command).
+
+The `--input` value is treated as an eager TSV when its header has a `Sample_Name` column;
+otherwise it is a FASTQ glob or a directory (searched recursively). In FASTQ mode the draft TSV
+uses `Sample_Name` = individual (text before `__`), `Library_ID` = run accession, `Lane` = 1,
+and pairs `_1`/`_2` mates. Check `UDG_Treatment`, `Colour_Chemistry` and `Organism` before
+running eager.
+
+## Outputs (`--outdir`)
+
+| file | content |
+|---|---|
+| `rawness_tags.tsv` | one rawness call per file (gaia registry format; reusable as `--prior`) |
+| `rawness_report.md` | counts by level, eager role, tag and evidence source; non-raw files |
+| `rawness_guard/rawness_guard.{md,json}` | verdict, errors (G1-G8 rules) and warnings |
+| `rawness_guard/rawness_guard_{inputs,issues}.tsv` | per-row role and per-issue tables |
+| `eager_input.guarded.tsv` | **only on PASS**: the input TSV unchanged, ready for eager |
+| `eager_input.raw_only.tsv` | rows whose role is `raw` (help for fixing a STOP; not used automatically) |
+| `eager_input.draft.tsv` | FASTQ mode: the generated eager TSV |
+| `pipeline_info/gaia_rawness_versions.yml` | tool versions |
+
+On STOP the guard task fails, so `publishDir` does not run; the module copies its reports to
+`<outdir>/rawness_guard/` itself (local `--outdir` only) and removes any stale
+`eager_input.guarded.tsv` from an earlier PASS.
+
+## Parameters
+
+| parameter | default | description |
+|---|---|---|
+| `--input` | – | nf-core/eager 2.x TSV, FASTQ glob, or FASTQ directory |
+| `--fastq_glob` | – | FASTQ glob (overrides `--input`), e.g. `'raw/**/*.fastq.gz'` |
+| `--prior` | – | comma-separated prior-call tables (gaia, rawaudit, pilot_v0, AADR BAM audit, metadata screen) |
+| `--prior_dups` | – | `duplicate_pairs_v0.tsv`; marks `DUPLICATE_UPLOAD` (blocked) |
+| `--bwa_index` | – | bwa index **prefix**, passed as a string (never staged); enables mapped-sample markers (sorting, mapped-only) |
+| `--max_reads` | 20000 | reads scanned from the head of each file |
+| `--udg` | `unknown` | `none`/`half`/`full`/`unknown` for damage interpretation (draft TSV writes `none` when unknown) |
+| `--rescan` | false | read files even when a prior call with evidence_rank >= 3 exists |
+| `--allow_exports` | false | export-only samples (G2) become warnings |
+| `--strict` | false | unaudited (G4) / undetermined (G5) inputs become errors |
+| `--colour_chemistry`, `--organism`, `--strandedness` | 4, `hs`, `double` | draft TSV columns (FASTQ mode) |
+| `--outdir` | `gaia_rawness_results` | output directory |
+| `--publish_dir_mode` | `copy` | `publishDir` mode |
+| `--gaia_src` | `${projectDir}/../src` | directory added to `PYTHONPATH` in every task |
+| `--python` | `python3` | Python (>= 3.10) used by the tasks |
+
+Profiles: `standard` (local executor, tools from `PATH`), `conda` (`environment.yml`:
+python>=3.10, bwa, samtools), `test` (`--max_reads 2000`). All processes have `stub:` blocks
+(`-stub` gives a fake PASS without reading files).
+
+Notes
+
+- Reads are symlinked into task directories (never `stageInMode 'copy'`); only the head of each
+  file is read, so 20+ GB FASTQs cost seconds. BAM inputs need `samtools`.
+- Without `--bwa_index`, trimmed reads without adapters or instrument tile order are called `R?`
+  (undetermined, warning G5; error with `--strict`). Mapped exports in arbitrary order are only
+  detectable with `--bwa_index` or from prior calls.
+- A BAM column in the eager TSV is always treated as an export (eager skips mapping for it), so a
+  BAM and raw FASTQ under one `Sample_Name` STOP with G1 even with `--allow_exports`.
+- `GAIA_RAWNESS_GUARD` has `errorStrategy 'terminate'` and `maxRetries 0` both in the module and
+  in `nextflow.config` (`withName`), so global retry settings do not re-run a STOP.
+- The PASS/STOP banner is printed from the entry workflow's `onComplete:` section (the strict
+  syntax form of `workflow.onComplete`).

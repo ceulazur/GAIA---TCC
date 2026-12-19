@@ -25,6 +25,8 @@ from gaia.pipeline import (
     run_pipeline_detailed,
 )
 from gaia.report import write_curation_result
+from gaia.rawness.registry import RawnessRegistry
+from gaia.rawness.agent import RawnessAuditorAgent
 
 
 # ============================================================
@@ -118,6 +120,32 @@ def parse_args():
     )
 
     parser.add_argument(
+        "--rawness-calls",
+        type=Path,
+        action="append",
+        default=[],
+        help=(
+            "Chamadas de rawness dos FASTQ (rawness_tags.tsv do módulo "
+            "Nextflow, rawaudit, pilot v0, AADR ou triagem de metadados). "
+            "Repetível. Habilita o agente de auditoria de rawness."
+        ),
+    )
+
+    parser.add_argument(
+        "--rawness-dups",
+        type=Path,
+        action="append",
+        default=[],
+        help="duplicate_pairs_v0.tsv (uploads duplicados).",
+    )
+
+    parser.add_argument(
+        "--run-column",
+        default=None,
+        help="Coluna com os runs ENA/SRA (padrão: detecção automática).",
+    )
+
+    parser.add_argument(
         "--limit",
         type=int,
         default=None,
@@ -161,6 +189,8 @@ def validate_args(args):
         args.obo,
         args.mapping_decisions,
         args.descriptions,
+        *args.rawness_calls,
+        *args.rawness_dups,
     ]
 
     for path in paths:
@@ -370,6 +400,38 @@ def execute(args):
     )
 
     # --------------------------------------------------------
+    # 5b. Auditoria de rawness dos FASTQ (opcional)
+    # --------------------------------------------------------
+
+    rawness_summary = None
+
+    if args.rawness_calls:
+
+        print_stage(
+            "Auditando a proveniência das leituras (rawness)..."
+        )
+
+        registry = RawnessRegistry()
+
+        for path in args.rawness_calls:
+            registry.load(path)
+
+        for path in args.rawness_dups:
+            registry.load_pilot_duplicates(path)
+
+        rawness_summary = RawnessAuditorAgent(
+            registry,
+            run_column=args.run_column,
+        ).apply_to_result(result)
+
+        print(
+            f"Runs com chamada: {len(registry)} | "
+            f"registros com runs: "
+            f"{rawness_summary['records_with_runs']} | "
+            f"papéis: {rawness_summary['roles']}"
+        )
+
+    # --------------------------------------------------------
     # 6. Metadados da execução
     # --------------------------------------------------------
 
@@ -407,6 +469,7 @@ def execute(args):
         "mapping_llm_enabled": args.mapping_llm,
         "original_dataset_records": total_records,
         "record_limit": args.limit,
+        "rawness": rawness_summary,
     }
 
     # --------------------------------------------------------

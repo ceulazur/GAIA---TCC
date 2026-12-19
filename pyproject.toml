@@ -34,6 +34,10 @@ dev = [
 ]
 
 
+[project.scripts]
+gaia-rawness = "gaia.rawness.cli:main"
+
+
 [tool.setuptools.packages.find]
 where = ["src"]
 
