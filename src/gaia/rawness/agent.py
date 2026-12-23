@@ -84,8 +84,11 @@ class RawnessAuditorAgent:
 
     name = AGENT
 
-    def __init__(self, registry: RawnessRegistry, run_column: str | None = None):
+    def __init__(self, registry: RawnessRegistry, run_column: str | None = None, links: dict | None = None):
         self.registry = registry
+        self.links: dict = {}                    # indivíduo -> runs ligados pelo Linker
+        for run, ind in (links or {}).items():
+            self.links.setdefault(ind, []).append(run)
         self.run_column = run_column
 
     def annotate(self, df: pd.DataFrame, id_column: str | None = None):
@@ -102,7 +105,9 @@ class RawnessAuditorAgent:
         roles_count: Counter = Counter()
         for pos, row in enumerate(out.to_dict("records"), start=1):
             rid = str(row.get(id_column, pos)) if id_column else str(pos)
-            runs = _runs_of(row, self.run_column)
+            own = _runs_of(row, self.run_column)
+            linked = [r for r in self.links.get(rid, []) if r not in own]
+            runs = own + linked
             calls = [self.registry.get(r) for r in runs]
             found = [c for c in calls if c]
             if not runs:
@@ -121,6 +126,8 @@ class RawnessAuditorAgent:
                 if missing:
                     ev += ";no_call=" + ",".join(missing)
                 vals = (_worst_level(levels), ";".join(tags), role, ev)
+            if linked:
+                vals = (*vals[:3], vals[3] + ";linked_by_name=" + ",".join(linked))
             for c, v in zip(NEW_COLUMNS, vals):
                 values[c].append(v)
             if not runs:

@@ -27,6 +27,7 @@ from gaia.pipeline import (
 from gaia.report import write_curation_result
 from gaia.rawness.registry import RawnessRegistry
 from gaia.rawness.agent import RawnessAuditorAgent
+from gaia.rawness.linker import read_links
 
 
 # ============================================================
@@ -140,6 +141,16 @@ def parse_args():
     )
 
     parser.add_argument(
+        "--rawness-links",
+        type=Path,
+        default=None,
+        help=(
+            "links.tsv de 'gaia-rawness link': runs de cada registro, para "
+            "tabelas sem coluna de runs. Exige --rawness-calls."
+        ),
+    )
+
+    parser.add_argument(
         "--run-column",
         default=None,
         help="Coluna com os runs ENA/SRA (padrão: detecção automática).",
@@ -191,6 +202,7 @@ def validate_args(args):
         args.descriptions,
         *args.rawness_calls,
         *args.rawness_dups,
+        args.rawness_links,
     ]
 
     for path in paths:
@@ -200,6 +212,9 @@ def validate_args(args):
             raise FileNotFoundError(
                 f"Arquivo não encontrado: {path}"
             )
+
+    if args.rawness_links and not args.rawness_calls:
+        raise ValueError("--rawness-links exige --rawness-calls.")
 
     if args.limit is not None and args.limit <= 0:
 
@@ -422,6 +437,7 @@ def execute(args):
         rawness_summary = RawnessAuditorAgent(
             registry,
             run_column=args.run_column,
+            links=read_links(args.rawness_links) if args.rawness_links else None,
         ).apply_to_result(result)
 
         print(

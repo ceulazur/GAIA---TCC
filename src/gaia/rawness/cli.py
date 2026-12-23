@@ -4,6 +4,7 @@ Comandos
 --------
 scout     consulta ENA/SRA por run (com cache) -> archive_records.tsv
 plan      escala cada run só até o nível se resolver -> rawness_tags.tsv + rawness_plan.tsv
+link      liga runs aos indivíduos de uma tabela -> links.tsv (usável em guard --individuals)
 scan      lê o início de um FASTQ e escreve stats/lenhist/qualhist/sample (formato fqscan)
 markers   calcula marcadores de ordem/mapeamento/dano de um SAM da amostra
 classify  aplica RULES_v1 a stats/lenhist/qualhist[/markers][/tier0]
@@ -32,6 +33,7 @@ from . import TAGGER_VERSION
 from .guard import check_eager_input, filter_eager_rows, read_eager_tsv, write_report, EAGER_COLUMNS
 from .markers import sam_markers, write_markers
 from .registry import RawnessRegistry
+from .linker import Linker, read_individuals, summarize as summarize_links, write_links
 from .planner import PLAN_COLUMNS, Planner, Target, summarize, targets_from_files
 from .rules import classify, load_rules
 from .scan import read_hist, read_kv, run_accession_from_name, scan_fastq
@@ -136,6 +138,30 @@ def cmd_scout(a):
     print(json.dumps({"runs": len(recs), "unavailable": len(bad), **scout.stats}), file=sys.stderr)
 
 
+def cmd_link(a):
+    people = read_individuals(a.table, a.id_column, a.alias_column, a.study_column)
+    scout = _scout(a)
+    records = list(read_records(a.records).values()) if a.records else []
+    runs = [t.run for t in _read_runs(a.runs)] if a.runs else []
+    for study in a.study:
+        runs += scout.study_runs(study)
+    if runs:
+        records += scout.lookup(runs).values()
+    if not records:
+        raise ValueError("informe --records, --runs ou --study")
+    llm = None
+    if a.llm:
+        from ..llm import LLM
+        llm = LLM(backend=a.llm)
+    linker = Linker(people, llm=llm)
+    links = linker.link(records)
+    write_links(links, a.out)
+    print(json.dumps({"individuals": len(people), **summarize_links(links)}, indent=2), file=sys.stderr)
+    if linker.llm_errors:
+        print(f"[gaia-rawness link] modelo indisponível em {len(linker.llm_errors)} lote(s): "
+              f"{linker.llm_errors[0]}", file=sys.stderr)
+
+
 def cmd_plan(a):
     targets = targets_from_files(a.files)
     have = {t.run for t in targets if t.run}
@@ -171,7 +197,8 @@ def cmd_guard(a):
     if a.individuals:
         with open(a.individuals, newline="") as fh:
             for r in csv.DictReader(fh, delimiter="\t"):
-                if r.get("run_accession") and r.get("individual"):
+                # Em links.tsv só as ligações feitas contam, não sugestões.
+                if r.get("run_accession") and r.get("individual") and r.get("status", "linked") == "linked":
                     individuals[r["run_accession"]] = r["individual"]
     rep = check_eager_input(rows, reg, allow_exports=a.allow_exports, strict=a.strict,
                             individuals=individuals)
@@ -217,6 +244,20 @@ def build_parser():
     s.add_argument("--out", required=True)
     network(s)
     s.set_defaults(fn=cmd_scout)
+
+    s = sub.add_parser("link")
+    s.add_argument("--table", required=True, help="tabela de indivíduos (.janno, TSV ou CSV)")
+    s.add_argument("--id-column", default="", help="padrão: Poseidon_ID, Genetic_ID, individual...")
+    s.add_argument("--alias-column", action="append", default=[], help="outros nomes do indivíduo (repetível)")
+    s.add_argument("--study-column", default="", help="restringe cada indivíduo aos runs do seu estudo")
+    s.add_argument("--records", default="", help="archive_records.tsv do comando scout")
+    s.add_argument("--runs", default="", help="runs a consultar no arquivo público")
+    s.add_argument("--study", action="append", default=[], help="todos os runs do estudo (repetível)")
+    s.add_argument("--llm", choices=("ollama", "gemini"), default="",
+                   help="pede sugestões a um modelo para o que as regras não ligam (nunca viram ligação)")
+    s.add_argument("--out", required=True)
+    network(s)
+    s.set_defaults(fn=cmd_link)
 
     s = sub.add_parser("plan")
     s.add_argument("files", nargs="*")

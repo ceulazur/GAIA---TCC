@@ -53,7 +53,7 @@ Literature and positioning: [LITERATURE_REVIEW.md](LITERATURE_REVIEW.md).
 | C6 | Tagger: registry, then scan, then map, then classify; disagreements recorded | `src/gaia/rawness/tagger.py` | done |
 | C7 | Pre-eager guard G1–G8; exit code 2 = STOP | `src/gaia/rawness/guard.py` | done |
 | C8 | GAIA agent `RawnessAuditorAgent` plus `curate.py --rawness-calls` | `src/gaia/rawness/agent.py`, `scripts/curate.py` | done |
-| C9 | CLI `python -m gaia.rawness {scout,plan,scan,markers,classify,tag,guard,registry}`; entry point `gaia-rawness` | `src/gaia/rawness/cli.py` | done |
+| C9 | CLI `python -m gaia.rawness {scout,link,plan,scan,markers,classify,tag,guard,registry}`; entry point `gaia-rawness` | `src/gaia/rawness/cli.py` | done |
 | C10 | Nextflow modules PLAN / TAG / MERGE / GUARD, subworkflow `PRE_EAGER_RAWNESS`, `main.nf` | `nextflow/` | done (see `nextflow/README.md`) |
 | C11 | Guarded launcher: guard, then nf-core/eager only on PASS | `scripts/run_eager_guarded.sh` | done |
 | C12 | Tests | `tests/test_rawness_*.py` | done |
@@ -61,6 +61,7 @@ Literature and positioning: [LITERATURE_REVIEW.md](LITERATURE_REVIEW.md).
 | C14 | Full-mode scan for local files (dedup signature, FracMinHash duplicates) via `fqscan.c` | reuse `rawaudit/bin/fqscan.c` | **todo** |
 | C15 | Archive Scout (Tier 0): ENA and SRA records per run, batched, retried, validated and cached; failures are reported and never cached | `src/gaia/rawness/scout.py` | done |
 | C19 | Planner: prior call, then archive records, then head scan, stopping once the level is settled; records bytes read and the recommended next step per run | `src/gaia/rawness/planner.py` | done |
+| C21 | Linker: ties public runs to the individuals of a metadata table through three archive names (sample alias, library, submitted files); abstains when they disagree. Optional model suggestions, never used as links | `src/gaia/rawness/linker.py`, `gaia-rawness link` | done |
 | C20 | Tier-1 BAM-header reading (`@PG`/`@RG`) for runs with no FASTQ | planner step `read_submitted_bam` | **todo** |
 | C16 | RO-Crate / PROV-O export of the calls (`wasDerivedFrom` submitted object, `wasAttributedTo` submitter vs archive) | `src/gaia/rawness/prov.py` | **todo** |
 | C18 | Batch mapping: load the bwa index once per batch. Today each file reloads hs37d5, about 2–3 min per file | `tagger.py` / TAG module | **todo** |
@@ -107,6 +108,11 @@ PYTHONPATH=src python3 -m gaia.rawness guard --eager-tsv my_eager.tsv --calls ta
 
 # (c2) Runs you have not downloaded: archive records first, then only the head of the file over HTTP
 PYTHONPATH=src python3 -m gaia.rawness plan --runs runs.txt --out tags.tsv --plan-out plan.tsv --records-out archive.tsv
+
+# (c3) Which individual is each run? Then use the links in the guard (G8) and in curate.py
+PYTHONPATH=src python3 -m gaia.rawness link --table my.janno --study PRJEB29074 --out links.tsv
+PYTHONPATH=src python3 -m gaia.rawness guard --eager-tsv my_eager.tsv --calls tags.tsv --individuals links.tsv --outdir guard/
+python3 scripts/curate.py --input my.janno --rawness-calls tags.tsv --rawness-links links.tsv
 
 # (d) Carry the tags into GAIA's curated metadata (+ FAIR report, change log, review queue)
 python3 scripts/curate.py --input $A/metadata/american_adna_cohort_runs.tsv \
@@ -186,7 +192,26 @@ How each package was run in this session: WP1, WP4 and WP5 were done in the main
 - **24 new downloads through the Planner:** same calls as before, 27.7 MB read.
 - **Nextflow, real files:** export settled from the archive without opening it (STOP, G2); same verdict with `--archive_scout false`; Lindo `300` stopped by G1 with `--prior` and, separately, with `--bwa_index` only; UC12_12 passes.
 
+### Added 22 Dec 2026: Linker
+
+Truth: the run-to-individual links that Poseidon curators made by hand in 29 Minotaur packages (5,018 runs). Script, per-package table and the model test: `experiments/linker_2026-12/`.
+
+| method | right | wrong | left for review |
+|---|---|---|---|
+| sample alias equals the ID | 3,422 | 9 | 1,587 |
+| Linker rules | 4,893 | 1 | 124 |
+
+- With the true individual removed from the table, so that any link is false, the rules still linked 1 of 5,018 runs.
+- That one case is also the only wrong link: Kennett 2022 `I3422`, whose alias, library and file all say `I3442`. It may be a typo in the package; not confirmed.
+- **Identical names can be wrong.** In PRJEB47891 the aliases are shifted (`I13890` holds `I13891.bam`). The Linker reports 16 such runs as conflicts.
+- **The rules were written after seeing the naming styles of these packages**, so 97.5% is optimistic for new data. On AADR American IDs, first run without changes: 97 of 113 IDs linked; 105 after adding leading-zero matching (`B-03`/`B_3`), which was prompted by that table. Those links have no independent truth; the non-exact ones were only read through.
+- **Is a model needed?** Not for linking. For the 108 runs no name matches, a local 4B model suggested 81 right and 3 wrong, and abstained on all 33 test runs whose individual was missing from the table. On the 16 conflicts it was always wrong, so it is not asked about them. Nearly all these cases come from two packages.
+- **The 385 AADR-matched runs of PRJEB106907 (plan task 5.1) are not usable as a benchmark:** the archive alias is the AADR ID itself.
+
 ## 8. Known limits
+
+- The Linker compares names only. It cannot tell that two correct-looking names are swapped in every field, and it finds nothing when the study uses other names (`IRN01` deposited as `IRNS01`: 107 of the 124 runs left for review).
+- Links other than `exact` carry `needs_review = True` but are used by the guard and `curate.py`. For the guard they only add a warning (G8).
 
 - **Unclassified files.** Beside raw reads or a known export they stop the sample, even with `--allow_exports` (since 22 Dec 2026; Lindo `300` without `--prior` or `--bwa_index` used to pass with a warning). A sample in which every file is unclassified still passes with a warning; use `--strict` to stop it.
 

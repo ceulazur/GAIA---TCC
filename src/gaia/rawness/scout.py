@@ -236,6 +236,27 @@ class ArchiveScout:
         return err if isinstance(err, dict) else ({r: err for r in runs} if err else {})
 
     # -- consulta -------------------------------------------------
+    def study_runs(self, study: str) -> list[str]:
+        """Runs públicos de um estudo (PRJ.../ERP.../SRP...) segundo o ENA."""
+
+        if not re.fullmatch(r"PRJ[A-Z]{2}\d+|[EDS]RP\d{6,}", study):
+            raise ValueError(f"acesso de estudo inválido: {study!r}")
+        if self.offline:
+            raise ValueError("a lista de runs de um estudo exige rede (sem --offline)")
+
+        def parse(body, _):
+            text = body.decode("utf-8", "replace")
+            if text.strip() and not text.startswith("run_accession"):
+                raise ReplyError("resposta do ENA sem run_accession")
+            return [r for r in (ln.split("\t")[0].strip() for ln in text.splitlines()) if RUN_FULL_RE.fullmatch(r)]
+
+        params = {"result": "read_run", "includeAccessionType": "study", "includeAccessions": study,
+                  "fields": "run_accession", "format": "tsv", "limit": "0"}
+        runs, err = self._query(ENA_URL, params, [], parse, True)
+        if err:
+            raise RuntimeError(f"ENA não devolveu os runs de {study}: {err}")
+        return sorted(set(runs))
+
     def lookup(self, runs) -> dict:
         """{run: registro} para todos os runs pedidos (nunca omite um run)."""
 
