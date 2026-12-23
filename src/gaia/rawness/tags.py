@@ -61,6 +61,7 @@ EVIDENCE_RANK = {
     "aadr_bam_audit": 4,         # cabeçalho e leituras do BAM
     "rawaudit_head": 3,          # início do arquivo + amostra mapeada
     "gaia_head_mapped": 3,
+    "archive_records": 3,        # BAM submetido só com leituras alinhadas (SRA)
     "gaia_head_scan": 2,         # início do arquivo, sem mapeamento
     "metadata_screen": 1,        # só metadados de arquivo (ENA/SRA)
 }

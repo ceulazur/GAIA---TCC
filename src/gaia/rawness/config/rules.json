@@ -1,0 +1,36 @@
+{
+  "_comment": "Single source of the rawness thresholds. 'classify' is RULES_v1, frozen 3 Dec 2026 (adna_clinical/rawaudit_nf/docs/RULES_v1.md). 'archive' is the Planner's stop rule for archive records, set 22 Dec 2026 on 118 pilot runs. Changing any value requires a new 'version'.",
+  "version": "v1",
+  "classify": {
+    "min_reads": 100,
+    "sralite_uniform_qual_frac": 0.99,
+    "tile_named_frac": 0.5,
+    "tile_shuffled_ratio": 0.1,
+    "tile_instrument_ratio": 0.01,
+    "untrimmed_adapter_frac": 0.05,
+    "length_floor_min_bp": 20,
+    "length_floor_ratio": 0.5,
+    "dedup_min_sampled": 10000,
+    "dedup_max_dup_rate": 0.005,
+    "merged_prefix_frac": 0.01,
+    "sorted_min_reads": 200,
+    "sorted_within_monotone": 0.9,
+    "sorted_contig_cohesion": 0.8,
+    "partial_sorted_min_reads": 50,
+    "mapped_only_map_frac": 0.95,
+    "mapped_only_q25_frac": 0.8,
+    "mapped_only_max_adapter_frac": 0.01,
+    "r4_q25_frac": 0.95,
+    "damage_min_reads": 200,
+    "pmd_terminal_damage_frac": 0.5,
+    "damage_flat_ct5p1": 0.02,
+    "damage_terminal_only_fold": 3,
+    "damage_smooth_high_ct5p1": 0.15,
+    "terminal_trim_min_reads": 1000,
+    "terminal_trim_max_ct5p1": 0.1
+  },
+  "archive": {
+    "all_aligned_min_share": 0.9999,
+    "all_aligned_max_share": 1.0001
+  }
+}

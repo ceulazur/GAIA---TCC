@@ -119,6 +119,32 @@ def test_G5_undetermined_warning_vs_strict(reg):
     assert not check_eager_input(rows, reg, strict=True).passed
 
 
+@pytest.mark.parametrize("run,code", [("ERR1000006", "G5_UNDETERMINED_INPUT"), ("ERR7777777", "G4_UNAUDITED_INPUT")])
+def test_unclassified_file_beside_raw_reads_stops(reg, run, code):
+    """Sem classificação, o arquivo pode ser uma exportação (caso real: Lindo 2016, indivíduo 300)."""
+
+    rows = [row("S1", "L1", fq("IND1", "ERR1000001")), row("S1", "L2", fq("IND1", run))]
+    rep = check_eager_input(rows, reg)
+    assert not rep.passed and codes(rep, "ERROR") == [code]
+    assert "may be a mapped export" in rep.issues[0].message
+    assert not check_eager_input(rows, reg, allow_exports=True).passed
+    # Em outra amostra, o mesmo arquivo não é fundido com leituras brutas: só aviso.
+    rows[1]["Sample_Name"] = "S2"
+    rep = check_eager_input(rows, reg)
+    assert rep.passed and codes(rep, "WARNING") == [code]
+
+
+@pytest.mark.parametrize("allow", [False, True])
+@pytest.mark.parametrize("run,code", [("ERR1000006", "G5_UNDETERMINED_INPUT"), ("ERR7777777", "G4_UNAUDITED_INPUT")])
+def test_unclassified_file_beside_export_stops(reg, run, code, allow):
+    """Um arquivo sem classificação não pode transformar o bloqueio G2 em aviso."""
+
+    rows = [row("S1", "L1", fq("IND1", "ERR1000002")), row("S1", "L2", fq("IND1", run))]
+    rep = check_eager_input(rows, reg, allow_exports=allow)
+    assert not rep.passed and codes(rep, "ERROR") == [code]
+    assert "may be raw reads" in rep.issues[0].message
+
+
 def test_G6_duplicate_file(reg):
     f = fq("IND1", "ERR1000001")
     rep = check_eager_input([row("S1", "L1", f), row("S9", "L9", f)], reg)

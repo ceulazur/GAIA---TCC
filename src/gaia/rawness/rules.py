@@ -9,15 +9,20 @@ Porta fiel de ``rawaudit/bin/classify.py``. Combina:
 e devolve nível (R0-R4, ``R?``, ``NA``), modificadores, flags de
 arquivo, transformador (submitter/archive) e o conselho para o eager.
 
-Os limiares são os de ``docs/RULES_v1.md``; não os altere sem registrar
-uma nova versão de regras (``RULES_VERSION``).
+Os limiares ficam em ``config/rules.json`` (fonte única). Um arquivo
+alternativo pode ser usado (``load_rules(path)``, ``--rules`` na CLI),
+mas precisa declarar outra ``version`` se mudar qualquer valor.
 """
 
 from __future__ import annotations
 
+import json
 import math
 
-from . import RULES_VERSION
+from functools import lru_cache
+from pathlib import Path
+
+DEFAULT_RULES = Path(__file__).with_name("config") / "rules.json"
 
 LEVEL_DESCRIPTION = {
     "R0": "demultiplexado, sem trimming (bruto, como recomendado)",
@@ -26,6 +31,35 @@ LEVEL_DESCRIPTION = {
     "R3": "exportação de leituras mapeadas (somente leituras alinhadas)",
     "R4": "R3 + deduplicado ou filtrado por MAPQ",
 }
+
+
+@lru_cache(maxsize=None)
+def _bundled() -> dict:
+    return json.loads(DEFAULT_RULES.read_text(encoding="utf-8"))
+
+
+def load_rules(path: str | Path | None = None) -> dict:
+    """Lê e valida o arquivo de limiares (padrão: RULES_v1 do pacote)."""
+
+    base = _bundled()
+    if not path:
+        return base
+    rules = json.loads(Path(path).read_text(encoding="utf-8"))
+    for section in ("classify", "archive"):
+        got, want = rules.get(section), base[section]
+        if not isinstance(got, dict) or set(got) != set(want):
+            diff = sorted(set(got or {}) ^ set(want))
+            raise ValueError(f"{path}: seção '{section}' com chaves ausentes ou desconhecidas: {diff}")
+        bad = [k for k, v in got.items() if isinstance(v, bool) or not isinstance(v, (int, float))]
+        if bad:
+            raise ValueError(f"{path}: limiares não numéricos em '{section}': {bad}")
+    version = rules.get("version")
+    if not version:
+        raise ValueError(f"{path}: falta 'version'")
+    changed = any(rules[k] != base[k] for k in ("classify", "archive"))
+    if changed and version == base["version"]:
+        raise ValueError(f"{path}: limiares alterados exigem uma 'version' diferente de {version}")
+    return rules
 
 
 def _num(d: dict, k: str) -> float:
@@ -57,9 +91,12 @@ def classify(
     tag: str = "",
     sample: str = "",
     library: str = "",
+    rules: dict | None = None,
 ) -> dict:
     """Aplica RULES_v1 e devolve uma linha (dict) no formato de ``audit_summary.tsv``."""
 
+    rules = rules or load_rules()
+    C = rules["classify"]
     T0 = tier0 or {}
     S = stats or {}
     M = markers or {}
@@ -92,7 +129,7 @@ def classify(
     qchars = sorted(qh)
     sralite = bool(qchars) and (
         (len(qchars) <= 2 and set(qchars) <= {ord("?"), ord("$")})
-        or _int(S, "uniform_qual_reads") / n > 0.99
+        or _int(S, "uniform_qual_reads") / n > C["sralite_uniform_qual_frac"]
     )
     dup_s = _int(S, "dup_sampled")
     dup_rate = 1 - _int(S, "dup_distinct") / dup_s if dup_s else float("nan")
@@ -104,25 +141,32 @@ def classify(
     )
     if sralite:
         flags.append("A_SRA_Lite_qualities")
-    tile_shuf = ill / n > 0.5 and _ok(tile_ratio) and tile_ratio > 0.1
-    untrim = adapter >= 0.05 or lmin == lmax
-    floor = lmin >= 20 and lmin < lmax and floor_ratio >= 0.5
-    dedup = mode == "full" and dup_s >= 10000 and _ok(dup_rate) and dup_rate < 0.005
+    named = ill / n > C["tile_named_frac"] and _ok(tile_ratio)
+    tile_shuf = named and tile_ratio > C["tile_shuffled_ratio"]
+    untrim = adapter >= C["untrimmed_adapter_frac"] or lmin == lmax
+    floor = lmin >= C["length_floor_min_bp"] and lmin < lmax and floor_ratio >= C["length_floor_ratio"]
+    dedup = (mode == "full" and dup_s >= C["dedup_min_sampled"] and _ok(dup_rate)
+             and dup_rate < C["dedup_max_dup_rate"])
     for name, v in (("tile_shuffled", tile_shuf), ("untrimmed", untrim),
                     ("length_floor", floor), ("dedup_signature", dedup)):
         if v:
             ev.append(name)
-    if merged > 0.01:
+    if merged > C["merged_prefix_frac"]:
         mods.append("merged_reads")
 
     # ---- Tier 3
     g = lambda k: _num(M, k)   # noqa: E731
     mapped_tier = bool(M)
-    sorted_ = g("res_n_ordered") >= 200 and (g("res_within_monotone") >= 0.9 or g("res_contig_cohesion") >= 0.8)
-    part = (not sorted_) and any(
-        g(f"{b}_n_ordered") >= 50 and g(f"{b}_within_monotone") >= 0.9 for b in ("head", "tail")
+    sorted_ = g("res_n_ordered") >= C["sorted_min_reads"] and (
+        g("res_within_monotone") >= C["sorted_within_monotone"]
+        or g("res_contig_cohesion") >= C["sorted_contig_cohesion"]
     )
-    monly = g("res_map_frac") >= 0.95 and g("res_q25_frac") >= 0.80 and adapter < 0.01
+    part = (not sorted_) and any(
+        g(f"{b}_n_ordered") >= C["partial_sorted_min_reads"]
+        and g(f"{b}_within_monotone") >= C["sorted_within_monotone"] for b in ("head", "tail")
+    )
+    monly = (g("res_map_frac") >= C["mapped_only_map_frac"] and g("res_q25_frac") >= C["mapped_only_q25_frac"]
+             and adapter < C["mapped_only_max_adapter_frac"])
     for name, v in (("sorted", sorted_), ("partial_sorted", part), ("mapped_only", monly)):
         if v:
             ev.append(name)
@@ -133,38 +177,39 @@ def classify(
     row.update(dmg_reads=dmg_n, ct_5p1=pos1, ct_5p2=pos2, ct_interior=inter,
                ga_3p1=g("ga_3p1"), frac_reads_terminal_damage=term)
     dprof = "not_assessed"
-    if _ok(dmg_n) and dmg_n >= 200:
-        if term >= 0.5:
+    if _ok(dmg_n) and dmg_n >= C["damage_min_reads"]:
+        if term >= C["pmd_terminal_damage_frac"]:
             dprof = "damage_selected"
             mods.append("PMD_selected")
-        elif pos1 < 0.02:
+        elif pos1 < C["damage_flat_ct5p1"]:
             dprof = "flat (full-UDG, modern, or damage removed)"
-        elif pos1 >= 3 * max(pos2, 1e-6) and pos2 < 2 * max(inter, 1e-6) + 0.01:
+        elif pos1 >= C["damage_terminal_only_fold"] * max(pos2, 1e-6) and pos2 < 2 * max(inter, 1e-6) + 0.01:
             dprof = "terminal-only (UDG-half-like)"
-        elif pos1 >= 0.15:
+        elif pos1 >= C["damage_smooth_high_ct5p1"]:
             dprof = "smooth_high (non-UDG)"
         else:
             dprof = "smooth_low (non-UDG trimmed, or low damage)"
-            if udg in ("none", "minus") and not untrim and dmg_n >= 1000 and pos1 < 0.10:
+            if udg in ("none", "minus") and not untrim and dmg_n >= C["terminal_trim_min_reads"] \
+                    and pos1 < C["terminal_trim_max_ct5p1"]:
                 mods.append("terminal_trim_suspected")
     row["damage_profile"] = dprof
 
     # ---- nível
-    tile_mid = ill / n > 0.5 and _ok(tile_ratio) and 0.01 <= tile_ratio <= 0.1
+    tile_mid = named and C["tile_instrument_ratio"] <= tile_ratio <= C["tile_shuffled_ratio"]
     if tile_mid:
         ev.append("tile_order_ambiguous")
-    instrument_order = ill / n > 0.5 and _ok(tile_ratio) and tile_ratio < 0.01
+    instrument_order = named and tile_ratio < C["tile_instrument_ratio"]
     if instrument_order:
         ev.append("tile_instrument_order")
     export = sorted_ or part or tile_shuf or monly
     if export:
-        level = "R4" if (dedup or g("res_q25_frac") >= 0.95) else "R3"
+        level = "R4" if (dedup or g("res_q25_frac") >= C["r4_q25_frac"]) else "R3"
     else:
         level = "R0" if untrim else ("R2" if floor else "R1")
-    if n < 100:
+    if n < C["min_reads"]:
         level = "NA"
         ev.append("too_few_reads_scanned")
-    elif not export and meta_bam and not (g("res_n_ordered") >= 200):
+    elif not export and meta_bam and not (g("res_n_ordered") >= C["sorted_min_reads"]):
         level += "?"
         ev.append("undetermined_head_unmappable")
     elif not export and not mapped_tier and not untrim and not instrument_order:
@@ -207,5 +252,5 @@ def classify(
     row["eager_ready"] = str(
         level in ("R0", "R1", "R2") and "PMD_selected" not in mods and not tile_mid and not sralite
     )
-    row["rules_version"] = RULES_VERSION
+    row["rules_version"] = rules["version"]
     return row

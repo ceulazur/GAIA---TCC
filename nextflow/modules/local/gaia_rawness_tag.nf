@@ -20,6 +20,7 @@ process GAIA_RAWNESS_TAG {
     // be several GB (hs37d5 ~ 5 GB), so it must not be staged/copied into every task. The
     // prefix must therefore be readable from the compute node (shared filesystem).
     val(bwa_index)
+    path(archive_records, stageAs: 'archive/*')       // archive_records.tsv from GAIA_RAWNESS_PLAN, or []
 
     output:
     tuple val(meta), path("${meta.id}.rawness.tsv")         , emit: calls
@@ -35,6 +36,7 @@ process GAIA_RAWNESS_TAG {
     def priors     = [prior_calls].flatten().findAll { v -> v }
     def prior_args = priors.collect { p -> "--prior ${p}" }.join(' ')
     def bwa_arg    = bwa_index ? "--bwa-index ${bwa_index}" : ''
+    def tier0_arg  = archive_records ? "--tier0 ${archive_records}" : ''
     def ind_arg    = meta.individual ? "--individual '${meta.individual}'" : ''
     def study_arg  = meta.study ? "--study '${meta.study}'" : ''
     def python     = params.python ?: 'python3'
@@ -47,6 +49,7 @@ process GAIA_RAWNESS_TAG {
         --details ${prefix}.rawness_details.tsv \\
         ${prior_args} \\
         ${bwa_arg} \\
+        ${tier0_arg} \\
         ${ind_arg} \\
         ${study_arg} \\
         --threads ${task.cpus} \\

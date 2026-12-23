@@ -39,6 +39,7 @@ class ScanResult:
     lenhist: dict = field(default_factory=dict)
     qualhist: dict = field(default_factory=dict)
     sample: list = field(default_factory=list)   # [(nome, seq, qual)] para mapeamento
+    bytes_read: int = 0   # custo da leitura; fora de stats, que descreve só o conteúdo
 
     def write(self, prefix: str | Path, sample_fastq: bool = True) -> None:
         """Escreve os arquivos no formato do fqscan."""
@@ -89,7 +90,7 @@ def individual_from_name(name: str) -> str:
 # ------------------------------------------------------------
 
 def _open_text(path: str, head_bytes: int, timeout: int = 120):
-    """Abre a fonte como texto FASTQ (sem carregar o arquivo inteiro)."""
+    """Abre a fonte como texto FASTQ; devolve (texto, função com os bytes lidos da fonte)."""
 
     p = str(path)
     if p.startswith(("http://", "https://", "ftp://")):
@@ -104,7 +105,7 @@ def _open_text(path: str, head_bytes: int, timeout: int = 120):
             data = d.decompress(raw)
         else:
             data = raw
-        return io.StringIO(data.decode("ascii", "replace"))
+        return io.StringIO(data.decode("ascii", "replace")), lambda: len(raw)
     if p.endswith((".bam", ".cram")):
         if not shutil.which("samtools"):
             raise RuntimeError("samtools não encontrado: necessário para ler BAM/CRAM")
@@ -120,12 +121,25 @@ def _open_text(path: str, head_bytes: int, timeout: int = 120):
                 break
         proc.kill()
         proc.wait()
-        return io.StringIO("".join(lines))
-    with open(p, "rb") as fh:
-        magic = fh.read(2)
-    if magic == b"\x1f\x8b":
-        return io.TextIOWrapper(gzip.open(p, "rb"), encoding="ascii", errors="replace")
-    return open(p, encoding="ascii", errors="replace")
+        # samtools lê por conta própria: não há contagem de bytes do BAM.
+        return io.StringIO("".join(lines)), lambda: ""
+    src = open(p, "rb")
+    magic = src.read(2)
+    src.seek(0)
+    stream = gzip.GzipFile(fileobj=src) if magic == b"\x1f\x8b" else src
+    return _Text(stream, src), src.tell
+
+
+class _Text(io.TextIOWrapper):
+    """Texto sobre ``stream`` que também fecha o arquivo de origem (GzipFile não fecha)."""
+
+    def __init__(self, stream, src):
+        super().__init__(stream, encoding="ascii", errors="replace")
+        self._src = src
+
+    def close(self):
+        super().close()
+        self._src.close()
 
 
 # ------------------------------------------------------------
@@ -169,7 +183,8 @@ def scan_fastq(
     calcular a ordem do arquivo após o mapeamento.
     """
 
-    fh = _open_text(str(path), head_bytes)
+    fh, bytes_read = _open_text(str(path), head_bytes)
+    n_bytes = 0
     n = bases = uniform = ad_tru = ad_tru3 = ad_nex = polyg = n_n = 0
     merged = ill = trans = decr = blocks = bad = 0
     spot_named = spot_dec = spot_gap = 0
@@ -249,6 +264,7 @@ def scan_fastq(
             n += 1
     finally:
         try:
+            n_bytes = bytes_read()
             fh.close()
         except Exception:   # pragma: no cover - fechamento de pipe
             pass
@@ -280,7 +296,8 @@ def scan_fastq(
         "scanner": "gaia.rawness.scan",
         "scan_mode": "head",
     }
-    return ScanResult(stats=stats, lenhist=dict(lenh), qualhist=dict(qh), sample=sample)
+    return ScanResult(stats=stats, lenhist=dict(lenh), qualhist=dict(qh), sample=sample,
+                      bytes_read=n_bytes or 0)
 
 
 # ------------------------------------------------------------

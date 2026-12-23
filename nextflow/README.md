@@ -14,8 +14,11 @@ run (non-zero exit), so nf-core/eager never starts.
    (rows -> [meta, R1/R2 | BAM])  │                          │ <ind>__<RUN>[_1|_2].fastq.gz
                                   │                          ├──> eager_input.draft.tsv
                                   ▼                          ▼
- --prior calls.tsv,...  ──>  GAIA_RAWNESS_TAG  (one task per row/run; head of file only;
- --bwa_index (string)  ──>        │             prior calls with evidence_rank >= 3 reused)
+ --prior calls.tsv,...  ──>  GAIA_RAWNESS_PLAN (all runs at once: ENA/SRA records settle exports)
+                                  │
+                                  ▼
+                             GAIA_RAWNESS_TAG  (one task per row/run; head of file only;
+ --bwa_index (string)  ──>        │             prior/archive calls with evidence_rank >= 3 reused)
                                   ▼
                           GAIA_RAWNESS_MERGE  ──> rawness_tags.tsv, rawness_report.md
                                   │
@@ -65,6 +68,8 @@ running eager.
 | `eager_input.guarded.tsv` | **only on PASS**: the input TSV unchanged, ready for eager |
 | `eager_input.raw_only.tsv` | rows whose role is `raw` (help for fixing a STOP; not used automatically) |
 | `eager_input.draft.tsv` | FASTQ mode: the generated eager TSV |
+| `pipeline_info/rawness_plan.tsv` | per run: settled by the archive or not, reason, bytes read |
+| `pipeline_info/archive_records.tsv` | ENA/SRA record of each run |
 | `pipeline_info/gaia_rawness_versions.yml` | tool versions |
 
 On STOP the guard task fails, so `publishDir` does not run; the module copies its reports to
@@ -79,12 +84,15 @@ On STOP the guard task fails, so `publishDir` does not run; the module copies it
 | `--fastq_glob` | – | FASTQ glob (overrides `--input`), e.g. `'raw/**/*.fastq.gz'` |
 | `--prior` | – | comma-separated prior-call tables (gaia, rawaudit, pilot_v0, AADR BAM audit, metadata screen) |
 | `--prior_dups` | – | `duplicate_pairs_v0.tsv`; marks `DUPLICATE_UPLOAD` (blocked) |
+| `--archive_scout` | true | look runs up in ENA/SRA first (sends run accessions only); `false` = no network use |
+| `--archive_cache` | `$GAIA_CACHE_DIR` or `~/.cache/gaia` | cache of archive records |
+| `--archive_offline` | false | use only cached records |
 | `--bwa_index` | – | bwa index **prefix**, passed as a string (never staged); enables mapped-sample markers (sorting, mapped-only) |
 | `--max_reads` | 20000 | reads scanned from the head of each file |
 | `--udg` | `unknown` | `none`/`half`/`full`/`unknown` for damage interpretation (draft TSV writes `none` when unknown) |
 | `--rescan` | false | read files even when a prior call with evidence_rank >= 3 exists |
 | `--allow_exports` | false | export-only samples (G2) become warnings |
-| `--strict` | false | unaudited (G4) / undetermined (G5) inputs become errors |
+| `--strict` | false | unaudited (G4) / undetermined (G5) inputs are errors in every sample; by default only in samples that also have raw reads or a known export |
 | `--colour_chemistry`, `--organism`, `--strandedness` | 4, `hs`, `double` | draft TSV columns (FASTQ mode) |
 | `--outdir` | `gaia_rawness_results` | output directory |
 | `--publish_dir_mode` | `copy` | `publishDir` mode |
@@ -100,8 +108,12 @@ Notes
 - Reads are symlinked into task directories (never `stageInMode 'copy'`); only the head of each
   file is read, so 20+ GB FASTQs cost seconds. BAM inputs need `samtools`.
 - Without `--bwa_index`, trimmed reads without adapters or instrument tile order are called `R?`
-  (undetermined, warning G5; error with `--strict`). Mapped exports in arbitrary order are only
+  (undetermined, G5: error beside raw reads or an export, or with `--strict`, otherwise a warning). Mapped exports in arbitrary order are only
   detectable with `--bwa_index` or from prior calls.
+- **A file that cannot be classified stops any sample that also has raw reads or a known export** (G4/G5, even with
+  `--allow_exports`), since the merge may mix the two (seen with Lindo 2016 individual 300). To resolve it give `--bwa_index` or `--prior`, or move the file
+  to its own `Sample_Name`.
+- An ENA/SRA outage does not fail the run; affected files are simply read.
 - A BAM column in the eager TSV is always treated as an export (eager skips mapping for it), so a
   BAM and raw FASTQ under one `Sample_Name` STOP with G1 even with `--allow_exports`.
 - `GAIA_RAWNESS_GUARD` has `errorStrategy 'terminate'` and `maxRetries 0` both in the module and

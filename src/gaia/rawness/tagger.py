@@ -18,7 +18,6 @@ import tempfile
 
 from pathlib import Path
 
-from . import RULES_VERSION
 from .markers import sam_markers
 from .registry import RawnessRegistry
 from .rules import classify
@@ -80,7 +79,7 @@ def call_from_row(row: dict, path: str, individual: str = "", study: str = "",
         transformer=row.get("transformer", ""), individual=individual, study=study,
         path=str(path), mate=mate_from_name(path), evidence_source=src,
         evidence_rank=EVIDENCE_RANK[src], evidence=row.get("evidence", ""),
-        advice=row.get("eager_advice", ""), rules_version=RULES_VERSION,
+        advice=row.get("eager_advice", ""), rules_version=row.get("rules_version", ""),
     )
 
 
@@ -96,6 +95,7 @@ def tag_file(
     individual: str = "",
     study: str = "",
     rescan: bool = False,
+    rules: dict | None = None,
 ) -> tuple[RawnessCall, dict | None]:
     """Marca um arquivo. Devolve (chamada, linha completa do classificador ou None)."""
 
@@ -121,7 +121,8 @@ def tag_file(
     t0 = dict(tier0 or {})
     t0.setdefault("run_accession", run)
     row = classify(res.stats, res.lenhist, res.qualhist, markers=markers, tier0=t0,
-                   mode="head", udg=udg, tag=Path(str(path)).name, sample=individual, library=run)
+                   mode="head", udg=udg, tag=Path(str(path)).name, sample=individual, library=run, rules=rules)
+    row["bytes_read"] = res.bytes_read
     call = call_from_row(row, str(path), individual, study, mapped=markers is not None)
     if prior is not None:
         same = prior.eager_role == call.eager_role

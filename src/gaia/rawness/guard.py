@@ -12,8 +12,11 @@ Regras (código, severidade padrão):
 G1 MIXED_RAW_AND_EXPORT   erro    amostra com entrada ``raw`` e ``export``
 G2 EXPORT_ONLY            erro    amostra só com exportações (aviso com allow_exports)
 G3 BLOCKED_INPUT          erro    SRA Lite, PMD-selected ou upload duplicado
-G4 UNAUDITED_INPUT        aviso   arquivo sem chamada no registro (erro em strict)
-G5 UNDETERMINED_INPUT     aviso   chamada R?/NA (erro em strict)
+G4 UNAUDITED_INPUT        aviso   arquivo sem chamada no registro
+G5 UNDETERMINED_INPUT     aviso   chamada R?/R1?/NA
+                                  (G4 e G5 viram erro se a amostra também tem entrada
+                                  ``raw`` ou ``export``, pois a fusão pode misturar os
+                                  dois tipos, mesmo com allow_exports; ou em strict)
 G6 DUPLICATE_RUN          erro    o mesmo run/arquivo aparece em duas linhas
 G7 MIXED_RAW_LEVELS       aviso   R0 junto de R1/R2 na mesma amostra (pisos diferentes)
 G8 SPLIT_INDIVIDUAL       aviso   o mesmo indivíduo aparece em vários Sample_Name
@@ -150,6 +153,10 @@ def check_eager_input(
         roles = {g.role for g in items}
         raw = [g for g in items if g.role == "raw"]
         exp = [g for g in items if g.role == "export"]
+        # Sem classificação, o arquivo pode ser do outro tipo: não o fundir com brutos nem exportações.
+        unclear = "ERROR" if strict or raw or exp else "WARNING"
+        merged = (" It would be merged with raw reads and may be a mapped export." if raw else
+                  " It would be merged with a mapped export and may be raw reads." if exp else "")
         if raw and exp:
             issues.append(GuardIssue(
                 "G1_MIXED_RAW_AND_EXPORT", "ERROR", sample,
@@ -175,13 +182,15 @@ def check_eager_input(
                 ))
             elif g.role == "unaudited":
                 issues.append(GuardIssue(
-                    "G4_UNAUDITED_INPUT", "ERROR" if strict else "WARNING", sample,
-                    "no rawness call for this input; run the GAIA_RAWNESS module first.", [desc(g)],
+                    "G4_UNAUDITED_INPUT", unclear, sample,
+                    "no rawness call for this input; run the GAIA_RAWNESS module first." + merged,
+                    [desc(g)],
                 ))
             elif g.role == "undetermined":
                 issues.append(GuardIssue(
-                    "G5_UNDETERMINED_INPUT", "ERROR" if strict else "WARNING", sample,
-                    f"rawness undetermined (level {g.level}); rerun with a mapped sample or full mode.",
+                    "G5_UNDETERMINED_INPUT", unclear, sample,
+                    f"rawness undetermined (level {g.level}); rerun with a bwa index "
+                    "or give a prior call." + merged,
                     [desc(g)],
                 ))
         levels = {g.level for g in raw}

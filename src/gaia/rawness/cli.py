@@ -2,6 +2,8 @@
 
 Comandos
 --------
+scout     consulta ENA/SRA por run (com cache) -> archive_records.tsv
+plan      escala cada run só até o nível se resolver -> rawness_tags.tsv + rawness_plan.tsv
 scan      lê o início de um FASTQ e escreve stats/lenhist/qualhist/sample (formato fqscan)
 markers   calcula marcadores de ordem/mapeamento/dano de um SAM da amostra
 classify  aplica RULES_v1 a stats/lenhist/qualhist[/markers][/tier0]
@@ -26,12 +28,14 @@ import sys
 
 from pathlib import Path
 
-from . import RULES_VERSION, TAGGER_VERSION
+from . import TAGGER_VERSION
 from .guard import check_eager_input, filter_eager_rows, read_eager_tsv, write_report, EAGER_COLUMNS
 from .markers import sam_markers, write_markers
 from .registry import RawnessRegistry
-from .rules import classify
-from .scan import read_hist, read_kv, scan_fastq
+from .planner import PLAN_COLUMNS, Planner, Target, summarize, targets_from_files
+from .rules import classify, load_rules
+from .scan import read_hist, read_kv, run_accession_from_name, scan_fastq
+from .scout import ArchiveScout, read_records, write_records
 from .tagger import tag_file
 
 GAIA_COLUMNS = [
@@ -73,7 +77,8 @@ def cmd_markers(a):
 def cmd_classify(a):
     row = classify(read_kv(a.stats), read_hist(a.lenhist), read_hist(a.qualhist),
                    markers=read_kv(a.markers) or None, tier0=read_kv(a.tier0),
-                   mode=a.mode, udg=a.udg, tag=a.tag, sample=a.sample, library=a.library)
+                   mode=a.mode, udg=a.udg, tag=a.tag, sample=a.sample, library=a.library,
+                   rules=load_rules(a.rules))
     with open(a.out, "w", newline="") as fh:
         w = csv.DictWriter(fh, fieldnames=list(row), delimiter="\t")
         w.writeheader()
@@ -82,11 +87,14 @@ def cmd_classify(a):
 
 def cmd_tag(a):
     reg = _registry(a.prior, a.prior_dups)
+    records = read_records(a.tier0) if a.tier0 else {}
+    rules = load_rules(a.rules)
     calls, rows = [], []
     for f in a.files:
         call, row = tag_file(f, registry=reg, bwa_index=a.bwa_index, max_reads=a.max_reads,
                              threads=a.threads, udg=a.udg, rescan=a.rescan,
-                             individual=a.individual or "", study=a.study or "")
+                             individual=a.individual or "", study=a.study or "",
+                             tier0=records.get(run_accession_from_name(f)), rules=rules)
         calls.append(call)
         if row:
             rows.append(row)
@@ -99,6 +107,61 @@ def cmd_tag(a):
             w = csv.DictWriter(fh, fieldnames=keys, delimiter="\t")
             w.writeheader()
             w.writerows(rows)
+
+
+def _scout(a):
+    return ArchiveScout(cache_dir=a.cache_dir or None, offline=a.offline, refresh=a.refresh)
+
+
+def _read_runs(path) -> list[Target]:
+    """Lista de runs: um por linha, ou TSV com run_accession [individual] [udg]."""
+
+    with open(path, newline="") as fh:
+        lines = [ln.rstrip("\r\n") for ln in fh if ln.strip()]
+    if lines and "run_accession" in lines[0].split("\t"):
+        rows = csv.DictReader(lines, delimiter="\t")
+        return [Target(run=r["run_accession"].strip(), individual=r.get("individual") or "",
+                       udg=r.get("udg") or "unknown") for r in rows if r["run_accession"].strip()]
+    return [Target(run=ln.split()[0]) for ln in lines]
+
+
+def cmd_scout(a):
+    runs = a.accessions + ([t.run for t in _read_runs(a.runs)] if a.runs else [])
+    if not runs:
+        raise ValueError("informe runs ou --runs ARQUIVO")
+    scout = _scout(a)
+    recs = scout.lookup(runs)
+    write_records(recs.values(), a.out)
+    bad = [r for r, v in recs.items() if "error" in v["ena_status"] + v["sra_status"]]
+    print(json.dumps({"runs": len(recs), "unavailable": len(bad), **scout.stats}), file=sys.stderr)
+
+
+def cmd_plan(a):
+    targets = targets_from_files(a.files)
+    have = {t.run for t in targets if t.run}
+    for t in _read_runs(a.runs) if a.runs else []:
+        if t.run not in have:
+            have.add(t.run)
+            targets.append(t)
+    if not targets:
+        raise ValueError("informe arquivos ou --runs ARQUIVO")
+    scout = _scout(a)
+    planner = Planner(registry=_registry(a.prior, a.prior_dups), scout=scout, rules=load_rules(a.rules),
+                      bwa_index=a.bwa_index, threads=a.threads, max_reads=a.max_reads,
+                      max_tier=a.max_tier, rescan=a.rescan)
+    calls, plan = planner.run(targets)
+    if a.settled_only:
+        done = {e.run_accession for e in plan if e.settled}
+        calls = [c for c in calls if c.run_accession in done]
+    write_calls(calls, a.out)
+    Path(a.plan_out).parent.mkdir(parents=True, exist_ok=True)
+    with open(a.plan_out, "w", newline="") as fh:
+        w = csv.DictWriter(fh, fieldnames=PLAN_COLUMNS, delimiter="\t")
+        w.writeheader()
+        w.writerows(e.to_row() for e in plan)
+    if a.records_out:
+        write_records(planner.records.values(), a.records_out)
+    print(json.dumps({**summarize(plan), "scout": scout.stats}, indent=2), file=sys.stderr)
 
 
 def cmd_guard(a):
@@ -140,8 +203,38 @@ def cmd_registry(a):
 def build_parser():
     p = argparse.ArgumentParser(prog="gaia-rawness", description=__doc__,
                                 formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("--version", action="version", version=f"gaia-rawness {TAGGER_VERSION} rules {RULES_VERSION}")
+    p.add_argument("--version", action="version", version=f"gaia-rawness {TAGGER_VERSION} rules {load_rules()['version']}")
     sub = p.add_subparsers(dest="cmd", required=True)
+
+    def network(sp):
+        sp.add_argument("--cache-dir", default="", help="padrão: $GAIA_CACHE_DIR ou ~/.cache/gaia")
+        sp.add_argument("--offline", action="store_true", help="usa só o cache")
+        sp.add_argument("--refresh", action="store_true", help="ignora o cache e consulta de novo")
+
+    s = sub.add_parser("scout")
+    s.add_argument("accessions", nargs="*")
+    s.add_argument("--runs", default="", help="um run por linha, ou TSV com run_accession")
+    s.add_argument("--out", required=True)
+    network(s)
+    s.set_defaults(fn=cmd_scout)
+
+    s = sub.add_parser("plan")
+    s.add_argument("files", nargs="*")
+    s.add_argument("--runs", default="", help="runs sem arquivo local (leitura por HTTP Range)")
+    s.add_argument("--out", required=True)
+    s.add_argument("--plan-out", required=True)
+    s.add_argument("--records-out", default="")
+    s.add_argument("--prior", action="append", default=[])
+    s.add_argument("--prior-dups", action="append", default=[])
+    s.add_argument("--bwa-index", default=None)
+    s.add_argument("--threads", type=int, default=2)
+    s.add_argument("--max-reads", type=int, default=20000)
+    s.add_argument("--max-tier", type=int, choices=(0, 2), default=2)
+    s.add_argument("--settled-only", action="store_true", help="--out só com runs resolvidos")
+    s.add_argument("--rescan", action="store_true")
+    s.add_argument("--rules", default="", help="limiares alternativos (JSON)")
+    network(s)
+    s.set_defaults(fn=cmd_plan)
 
     s = sub.add_parser("scan")
     s.add_argument("fastq")
@@ -161,6 +254,7 @@ def build_parser():
     for k in ("markers", "tier0", "tag", "sample", "library"):
         s.add_argument(f"--{k}", default="")
     s.add_argument("--mode", default="head")
+    s.add_argument("--rules", default="", help="limiares alternativos (JSON)")
     s.add_argument("--udg", default="unknown")
     s.add_argument("--out", required=True)
     s.set_defaults(fn=cmd_classify)
@@ -181,6 +275,8 @@ def build_parser():
     s.add_argument("--individual", default="")
     s.add_argument("--study", default="")
     s.add_argument("--rescan", action="store_true", help="lê o arquivo mesmo com chamada prévia")
+    s.add_argument("--tier0", default="", help="archive_records.tsv do comando scout/plan")
+    s.add_argument("--rules", default="", help="limiares alternativos (JSON)")
     s.set_defaults(fn=cmd_tag)
 
     s = sub.add_parser("guard")
