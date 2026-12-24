@@ -36,14 +36,17 @@ O GAIA adota uma abordagem híbrida, distribuindo as responsabilidades de curado
 | Componente                 | Responsabilidade                                                                           |
 | -------------------------- | ------------------------------------------------------------------------------------------ |
 | Reconhecimento de esquemas | Identificar campos e correspondências semânticas entre diferentes estruturas de metadados. |
-| Agente Curador             | Identificar inconsistências, valores ausentes e necessidades de curadoria.                 |
+| Regras                     | Reter para revisão valores incoerentes entre campos (coordenadas trocadas, datas fora de ordem). |
 | Agente Normalizador        | Padronizar valores e representações por meio de regras determinísticas e apoio de LLMs.    |
 | Agente Ontológico          | Associar termos descritivos a conceitos de ontologias de domínio.                          |
+| Linker                     | Ligar cada run do arquivo público a um indivíduo da tabela, ou abster-se.                   |
+| Auditor de leituras        | Dizer se os FASTQ são leituras brutas ou exportações de leituras mapeadas (níveis R0–R4).  |
+| Auditor de consistência    | Comparar os rótulos (UDG, captura, layout) com o que as leituras mostram.                  |
 | Módulo de avaliação        | Mensurar a qualidade dos resultados e registrar o desempenho das abordagens experimentais. |
 
 A abordagem busca priorizar transformações determinísticas e utilizar modelos de linguagem em situações que demandam interpretação semântica.
 
-A integração completa dos componentes e os mecanismos de revisão de correspondências ambíguas encontram-se em desenvolvimento.
+O antigo Agente Curador só executava verificações determinísticas; elas passaram a ser regras (`gaia.rules.row_holds`).
 
 ## Princípios de curadoria
 
@@ -129,6 +132,32 @@ A utilização de modelos de linguagem depende da configuração do provedor esc
 
 ## Utilização
 
+### Pipeline completo (metadados e leituras)
+
+```
+gaia curate --table pacote.janno --runs pacote.ssf --out resultados/pacote \
+    --obo uberon-basic.obo --bwa-index hs37d5.fa --targets 1240k.snp
+```
+
+Em uma execução: registros do arquivo público, ligação de runs a indivíduos, curadoria dos metadados, auditoria das leituras (só o início de cada FASTQ) e conferência dos rótulos. Só `--table`, `--runs` (ou `--study`) e `--out` são obrigatórios; o que faltar vira abstenção, não suposição.
+
+| Saída | Conteúdo |
+| --- | --- |
+| `joint.tsv` | uma linha por indivíduo e run (chave: ID do indivíduo + `run_accession`) |
+| `change_log.tsv` | um só registro para as duas linhas: componente, campo, valor antigo, valor novo, evidência, abstenção |
+| `review.tsv` | o que precisa de decisão humana |
+| `eager_input.tsv` | planilha do nf-core/eager só com runs adequados; os demais, com o motivo, em `eager_excluded.tsv` |
+| `report.md`, `summary.json` | resumo e custo (tempo, bytes, tokens) |
+| `runs/`, `metadata/` | detalhes de cada etapa |
+
+- `--aggregate-only PRJEB...`: o estudo aparece só como contagem por nível (`aggregate_counts.tsv`), sem nenhuma linha por indivíduo. Se um run do estudo não puder ser ligado a um indivíduo, o relatório pede conferência manual.
+- `--llm llamacpp|ollama|gemini`: modelo de linguagem opcional para normalização e ontologia (ver `.env.example`).
+- `--ontology-mapper original`: mapeador ontológico do TCC, para comparação.
+
+- `--prior` e `--details`: retoma uma execução em que o arquivo público recusou alguns runs, usando `runs/rawness_calls.tsv` e `runs/details.tsv` da anterior; os runs já decididos não são relidos.
+
+Um exemplo com dois pacotes reais está em `experiments/joint_2026-12/`. Para executar o nf-core/eager depois da guarda, veja `nextflow/README.md`.
+
 ### Reconhecimento de esquemas
 
 ```
@@ -181,7 +210,7 @@ A avaliação considera indicadores de completude, validade, precisão das corre
 
 ## Escopo e limitações
 
-O GAIA concentra-se na curadoria de metadados descritivos tabulares, não abrangendo o processamento direto de sequências genéticas ou a validação laboratorial de amostras de DNA antigo.
+O GAIA concentra-se na curadoria de metadados. Das sequências, lê só uma amostra para identificar como foram processadas; não abrange o processamento genômico (alinhamento completo, genotipagem) ou a validação laboratorial de amostras de DNA antigo.
 
 O sistema não substitui a avaliação de especialistas. Correspondências semânticas ambíguas e inconsistências que dependem de conhecimento científico contextual podem exigir revisão humana.
 

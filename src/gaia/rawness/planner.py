@@ -20,6 +20,7 @@ ainda não têm implementação aqui; o Planner as recomenda, não as executa.
 from __future__ import annotations
 
 from collections import Counter
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 
 from .registry import RawnessRegistry
@@ -114,11 +115,12 @@ def is_settled(call: RawnessCall) -> bool:
 class Planner:
     def __init__(self, registry: RawnessRegistry | None = None, scout=None, rules: dict | None = None,
                  bwa_index: str | None = None, threads: int = 2, max_reads: int = 20000,
-                 max_tier: int = 2, rescan: bool = False, tag=tag_file):
+                 max_tier: int = 2, rescan: bool = False, tag=tag_file, workers: int = 1):
         self.registry = registry or RawnessRegistry()
         self.scout, self.rules = scout, rules or load_rules()
         self.bwa_index, self.threads, self.max_reads = bwa_index, threads, max_reads
         self.max_tier, self.rescan, self.tag = max_tier, rescan, tag
+        self.workers = workers               # runs lidos ao mesmo tempo (= conexões ao arquivo público)
         self.records: dict = {}
 
     def run(self, targets):
@@ -138,10 +140,10 @@ class Planner:
         else:
             share = 0
         calls, plan = [], []
-        for t in targets:
-            cs, e = self._one(t, priors.get(t.key), share)
-            calls += cs
-            plan.append(e)
+        with ThreadPoolExecutor(self.workers) as pool:       # map mantém a ordem dos alvos
+            for cs, e in pool.map(lambda t: self._one(t, priors.get(t.key), share), targets):
+                calls += cs
+                plan.append(e)
         return calls, plan
 
     def _finish(self, t, e, call, reason, next_step=""):

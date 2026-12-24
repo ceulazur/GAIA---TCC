@@ -85,7 +85,7 @@ def parse_args():
 
     parser.add_argument(
         "--llm",
-        choices=["none", "gemini", "ollama"],
+        choices=["none", "gemini", "ollama", "llamacpp"],
         default="none",
         help="Modelo de linguagem utilizado na curadoria.",
     )

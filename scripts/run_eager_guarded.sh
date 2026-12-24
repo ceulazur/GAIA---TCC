@@ -13,6 +13,9 @@
 #
 # Environment:
 #   EAGER_REVISION  nf-core/eager revision (default 2.5.3)
+#   EAGER_NXF_VER   Nextflow version for eager only (default 22.10.6). eager 2.x is written in DSL1,
+#                   which newer Nextflow versions cannot run; the guard keeps the current version.
+#   EAGER_JAVA_HOME Java for that version (it needs Java 11 to 18; default: the current Java)
 #   NEXTFLOW_CMD    nextflow executable (default: nextflow on PATH; NXF_BIN is reserved by Nextflow)
 #   EAGER_DRY_RUN=1 run the guard, then only print the eager command
 #
@@ -24,6 +27,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_DIR="$(cd "${SCRIPT_DIR}/.." && pwd)"
 NEXTFLOW_CMD="${NEXTFLOW_CMD:-nextflow}"
 EAGER_REVISION="${EAGER_REVISION:-2.5.3}"
+EAGER_NXF_VER="${EAGER_NXF_VER:-22.10.6}"
 
 guard_args=()
 eager_args=()
@@ -79,7 +83,11 @@ if [ "${rc}" -ne 0 ] || [ ! -s "${guarded_tsv}" ]; then
 fi
 
 echo "[run_eager_guarded] guard PASS -> ${guarded_tsv}" >&2
-eager_cmd=("${NEXTFLOW_CMD}" run nf-core/eager -r "${EAGER_REVISION}" --input "${guarded_tsv}" "${eager_args[@]}")
+eager_env=(env "NXF_VER=${EAGER_NXF_VER}")
+if [ -n "${EAGER_JAVA_HOME:-}" ]; then
+    eager_env+=("JAVA_HOME=${EAGER_JAVA_HOME}" "NXF_JAVA_HOME=${EAGER_JAVA_HOME}")
+fi
+eager_cmd=("${eager_env[@]}" "${NEXTFLOW_CMD}" run nf-core/eager -r "${EAGER_REVISION}" --input "${guarded_tsv}" "${eager_args[@]}")
 echo "[run_eager_guarded] step 2/2: ${eager_cmd[*]}" >&2
 if [ "${EAGER_DRY_RUN:-0}" = "1" ]; then
     echo "[run_eager_guarded] EAGER_DRY_RUN=1: not launching nf-core/eager" >&2

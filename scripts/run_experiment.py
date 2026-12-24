@@ -1,6 +1,7 @@
 """PASSOS 6 a 10: roda UMA condição em UMA entrada e salva tudo em experimentos/<pasta>.
 
-Condições: B0 regras | B1 LLM único | B2 GAIA completo | A1 sem Curador | A2 normalizador sem LLM | A3 ontológico sem LLM
+Condições: B0 regras | B1 LLM único | B2 GAIA completo | B2O B2 com o mapeador ontológico original |
+A2 normalizador sem LLM | A3 ontológico sem LLM. (A1, sem Curador, deixou de existir: o Curador virou regras.)
 Exemplo:
   python scripts/run_experiment.py --condition B0 --input data/processed/lama_medio.tsv \\
       --gold data/processed/gold.tsv --errors data/processed/lama_medio_erros.tsv --obo data/raw/uberon-basic.obo --split dev
@@ -32,7 +33,7 @@ def main():
     ap.add_argument("--obo", required=True)
     ap.add_argument("--config", default="config/fields.yaml")
     ap.add_argument("--split", default="test", choices=["dev", "test", "all"])
-    ap.add_argument("--llm", default="", help="gemini | ollama | mock (padrão: LLM_BACKEND do .env)")
+    ap.add_argument("--llm", default="", help="gemini | ollama | llamacpp | mock (padrão: LLM_BACKEND do .env)")
     ap.add_argument("--license", default="CC0-1.0", help="licença declarada nos metadados (verificação FAIR R1)")
     ap.add_argument("--tag", default="", help="texto extra no nome da pasta, ex.: rep1")
     ap.add_argument("--out", default="")

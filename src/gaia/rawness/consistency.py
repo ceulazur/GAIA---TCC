@@ -49,7 +49,8 @@ DEFAULT_CONFIG = Path(__file__).with_name("config") / "consistency.json"
 CHECKS = ("udg", "enrichment", "layout", "fastq_content")
 VERDICTS = ("consistent", "conflict", "undecided")
 
-UDG_COLUMNS = ("UDG", "udg", "UDG_Treatment", "udg_treatment", "Library_Type", "library_type")
+UDG_COLUMNS = ("UDG", "udg", "UDG_Treatment", "udg_treatment", "Library_Type", "library_type",
+               "AADR_Library_Type")
 CAPTURE_COLUMNS = ("Capture_Type", "capture_type", "Data_Type", "data_type", "library_strategy")
 LAYOUT_COLUMNS = ("library_layout", "Library_Layout", "SeqType")
 

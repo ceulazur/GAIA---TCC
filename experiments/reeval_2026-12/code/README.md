@@ -12,3 +12,9 @@
 
 Environment: Python 3.12, pandas 3.1.1 (GAIA requirements-lock from origin/develop); llama.cpp built from source (commit 01d5774, GGML_NATIVE=ON, no BLAS); model unsloth/Qwen3.5-4B-GGUF Q8_0 @ e87f1764 (sha256 10cc391b...61e1).
 Inputs: AADR_v66_p1_1240K.janno (poseidon-framework/aadr-archive, sha256 b29a825f...2ee2); uberon-basic.obo v2026-11-05 (sha256 1f119822...a397).
+
+`replay.py` checks the **current** code against the stored runs: it feeds each run its own cached model answers and compares every cell and change-log entry. No model is needed. The other scripts here belong to commit `6952991`; condition A1 (no Curator) no longer exists in the package, and P2 is now what `B2` does.
+
+```bash
+tar xzf ../gaia_runs_all.tar.gz -C /tmp/replay && python3 replay.py /tmp/replay/runs $GAIA_ROOT/data/ontologies/uberon-basic.obo
+```

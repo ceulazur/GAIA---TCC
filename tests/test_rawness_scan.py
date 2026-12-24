@@ -237,3 +237,40 @@ def test_name_parsers(name, run, mate, ind):
     assert run_accession_from_name(name) == run
     assert mate_from_name(name) == mate
     assert individual_from_name(name) == ind
+
+
+def test_remote_head_waits_when_refused_and_stops_when_missing(monkeypatch):
+    import io
+    import urllib.error
+
+    from gaia.rawness import scan
+
+    def server(*answers):
+        queue = list(answers)
+
+        def urlopen(req, timeout):
+            a = queue.pop(0)
+            if isinstance(a, int):
+                raise urllib.error.HTTPError("u", a, "x", {}, None)
+            if isinstance(a, Exception):
+                raise a
+            return a if isinstance(a, io.BytesIO) else io.BytesIO(a)
+        monkeypatch.setattr(scan.urllib.request, "urlopen", urlopen)
+        return queue
+
+    waits = []
+    server(403, urllib.error.URLError("refused"), b"abcdef")
+    assert scan._fetch_head("https://x/y", 3, 1, waits.append) == b"abcd" and waits == [3, 6]
+    left = server(404, b"abc")
+    with pytest.raises(urllib.error.HTTPError):
+        scan._fetch_head("https://x/y", 3, 1, waits.append)
+    assert len(left) == 1 and waits == [3, 6]
+    server(*[403] * 6)
+    with pytest.raises(urllib.error.HTTPError):
+        scan._fetch_head("https://x/y", 3, 1, waits.append)
+    server(b"<html>busy</html>", b"\x1f\x8bxyz")
+    assert scan._fetch_head("https://x/y.fastq.gz", 3, 1, waits.append) == b"\x1f\x8bxy"
+    cut = io.BytesIO(b"\x1f\x8b")
+    cut.headers = {"Content-Length": "4"}
+    server(cut, b"\x1f\x8bxyz")
+    assert scan._fetch_head("https://x/y.fastq.gz", 3, 1, waits.append) == b"\x1f\x8bxy"

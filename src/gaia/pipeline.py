@@ -22,9 +22,9 @@ from .agents import (
     SPECS,
     Change,
     Ctx,
-    CuradorAgent,
     NormalizadorAgent,
     OntologicoAgent,
+    OntologicoOriginalAgent,
     _chunks,
     _complex_anatomy,
 )
@@ -52,34 +52,35 @@ class PipelineConfig:
 
     mode: str = "gaia"
 
-    use_curador: bool = True
-
     llm_normalizer: bool = True
 
     llm_ontology: bool = True
+
+    # "revised" (padrão) ou "original" (TCC, para a ablação).
+    ontology_mapper: str = "revised"
 
 
 CONDITIONS = {
 
     "B0": PipelineConfig(
         mode="rules",
-        use_curador=False,
         llm_normalizer=False,
         llm_ontology=False,
     ),
 
     "B1": PipelineConfig(
         mode="single_llm",
-        use_curador=False,
     ),
 
     "B2": PipelineConfig(
         mode="gaia",
     ),
 
-    "A1": PipelineConfig(
+    # B2 com o mapeador ontológico original. A condição A1 (sem Curador)
+    # deixou de existir: as verificações dele agora são regras.
+    "B2O": PipelineConfig(
         mode="gaia",
-        use_curador=False,
+        ontology_mapper="original",
     ),
 
     "A2": PipelineConfig(
@@ -199,6 +200,12 @@ def _validate_config(cfg):
 
         raise ValueError(
             f"Modo de execução inválido: {cfg.mode}"
+        )
+
+    if cfg.ontology_mapper not in {"revised", "original"}:
+
+        raise ValueError(
+            f"Mapeador ontológico inválido: {cfg.ontology_mapper}"
         )
 
 
@@ -859,16 +866,6 @@ def run_pipeline_detailed(
             and llm is not None
         )
 
-        if (
-            cfg.mode == "gaia"
-            and cfg.use_curador
-        ):
-
-            CuradorAgent().run(
-                ctx,
-                rows,
-            )
-
         NormalizadorAgent().run(
             ctx,
             rows,
@@ -876,13 +873,15 @@ def run_pipeline_detailed(
                 use_llm
                 and cfg.llm_normalizer
             ),
-            curated=(
-                cfg.mode == "gaia"
-                and cfg.use_curador
-            ),
         )
 
-        OntologicoAgent().run(
+        mapper = (
+            OntologicoAgent
+            if cfg.ontology_mapper == "revised"
+            else OntologicoOriginalAgent
+        )
+
+        mapper().run(
             ctx,
             rows,
             use_llm=(
@@ -992,10 +991,7 @@ def run_pipeline_detailed(
         "finished_at": _utc_now(),
         "elapsed_seconds": round(elapsed, 4),
         "mode": cfg.mode,
-        "curator_enabled": (
-            cfg.mode == "gaia"
-            and cfg.use_curador
-        ),
+        "ontology_mapper": cfg.ontology_mapper,
         "llm_normalizer_enabled": (
             cfg.mode == "gaia"
             and cfg.llm_normalizer

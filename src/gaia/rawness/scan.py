@@ -17,6 +17,7 @@ import io
 import re
 import shutil
 import subprocess
+import time
 import urllib.request
 import zlib
 
@@ -89,6 +90,33 @@ def individual_from_name(name: str) -> str:
 # Fontes de leitura
 # ------------------------------------------------------------
 
+REFUSED = (403, 429, 500, 502, 503, 504)        # o ENA responde 403 quando limita o ritmo
+RETRY_PAUSES = (3, 6, 12, 30, 60)
+
+
+def _fetch_head(url: str, head_bytes: int, timeout: int, sleep=time.sleep) -> bytes:
+    """Início de um arquivo remoto; espera cada vez mais quando o servidor recusa."""
+
+    req = urllib.request.Request(url, headers={"Range": f"bytes=0-{head_bytes}"})
+    for pause in (*RETRY_PAUSES, None):
+        try:
+            with urllib.request.urlopen(req, timeout=timeout) as r:   # noqa: S310 (URL do arquivo público)
+                raw = r.read(head_bytes + 1)
+                sent = getattr(r, "headers", {}).get("Content-Length") or "0"
+            if len(raw) < min(int(sent), head_bytes + 1):
+                # ``read(n)`` não avisa quando a conexão cai no meio.
+                raise ConnectionError(f"resposta incompleta ({len(raw)} de {sent} bytes): {url}")
+            if url.endswith(".gz") and raw[:2] != b"\x1f\x8b":
+                # Página de erro ou dado estragado com status 200: não pode virar "leituras".
+                raise ConnectionError(f"a resposta não é um arquivo gzip: {url}")
+            return raw
+        except OSError as e:                       # HTTPError, URLError e queda no meio da leitura
+            if pause is None or getattr(e, "code", 503) not in REFUSED:
+                raise
+            sleep(pause)
+    raise AssertionError("inalcançável")
+
+
 def _open_text(path: str, head_bytes: int, timeout: int = 120):
     """Abre a fonte como texto FASTQ; devolve (texto, função com os bytes lidos da fonte)."""
 
@@ -96,9 +124,7 @@ def _open_text(path: str, head_bytes: int, timeout: int = 120):
     if p.startswith(("http://", "https://", "ftp://")):
         if p.startswith("ftp://"):
             p = "https://" + p[len("ftp://"):]
-        req = urllib.request.Request(p, headers={"Range": f"bytes=0-{head_bytes}"})
-        with urllib.request.urlopen(req, timeout=timeout) as r:   # noqa: S310 (URL do arquivo público)
-            raw = r.read(head_bytes + 1)
+        raw = _fetch_head(p, head_bytes, timeout)
         if raw[:2] == b"\x1f\x8b":
             # Fluxo gzip truncado: descomprime o que houver.
             d = zlib.decompressobj(16 + zlib.MAX_WBITS)

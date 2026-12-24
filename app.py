@@ -209,11 +209,12 @@ with st.sidebar:
     st.subheader("Configuração")
     backend = st.selectbox(
         "Modo de curadoria",
-        options=["none", "gemini", "ollama"],
+        options=["none", "gemini", "ollama", "llamacpp"],
         format_func=lambda value: {
             "none": "Determinística — sem LLM",
             "gemini": "Híbrida — Gemini (API)",
             "ollama": "Híbrida — Ollama (local)",
+            "llamacpp": "Híbrida — llama.cpp (local)",
         }[value],
     )
     ontology_enabled = st.checkbox(
@@ -704,10 +705,10 @@ elif page == "Curadoria":
     )
     col1, col2, col3 = st.columns(3)
     with col1:
-        st.subheader("Curador")
+        st.subheader("Regras")
         st.caption(
-            "Diagnóstico e identificação "
-            "de situações que exigem revisão."
+            "Diagnóstico e retenção de valores "
+            "incoerentes (coordenadas, datas)."
         )
         st.success("Habilitado")
     with col2:
@@ -739,9 +740,9 @@ elif page == "Curadoria":
     a.metric("Registros", f"{len(df):,}".replace(",", "."))
     b.metric("Uberon", "Ativa" if onto is not None else "Inativa")
     c.metric("Campos protegidos", len(blocked))
-    st.write("**Modelo de linguagem:**", {"none": "Não utilizado", "gemini": "Gemini (API externa)", "ollama": "Ollama (local)"}[backend])
+    st.write("**Modelo de linguagem:**", {"none": "Não utilizado", "gemini": "Gemini (API externa)", "ollama": "Ollama (local)", "llamacpp": "llama.cpp (local)"}[backend])
     st.write("**Licença declarada:**", license_declared or "Não informada")
-    st.caption("O Curador utiliza verificações determinísticas. O Normalizador e o Ontológico podem consultar o LLM quando habilitado e necessário.")
+    st.caption("As regras são determinísticas. O Normalizador e o Ontológico podem consultar o LLM quando habilitado e necessário.")
     if blocked:
         with st.expander("Consultar campos protegidos"):
             st.write(sorted(blocked))

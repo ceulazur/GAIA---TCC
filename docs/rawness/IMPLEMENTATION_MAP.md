@@ -55,14 +55,16 @@ Literature and positioning: [LITERATURE_REVIEW.md](LITERATURE_REVIEW.md).
 | C8 | GAIA agent `RawnessAuditorAgent` plus `curate.py --rawness-calls` | `src/gaia/rawness/agent.py`, `scripts/curate.py` | done |
 | C9 | CLI `python -m gaia.rawness {scout,link,plan,scan,markers,classify,tag,check,guard,registry}`; entry point `gaia-rawness` | `src/gaia/rawness/cli.py` | done |
 | C10 | Nextflow modules PLAN / TAG / MERGE / GUARD, subworkflow `PRE_EAGER_RAWNESS`, `main.nf` | `nextflow/` | done (see `nextflow/README.md`) |
-| C11 | Guarded launcher: guard, then nf-core/eager only on PASS | `scripts/run_eager_guarded.sh` | done |
-| C12 | Tests | `tests/test_rawness_*.py` | done |
+| C11 | Guarded launcher: guard, then nf-core/eager only on PASS (eager 2.x in Nextflow 22.10.6, since newer versions cannot run DSL1) | `scripts/run_eager_guarded.sh` | done |
+| C12 | Tests | `tests/test_rawness_*.py`, `tests/test_joint.py`, `tests/test_eager_launcher.py` | done |
 | C13 | FAIR score dimension "content-verified read provenance" | `src/gaia/fair.py` | **todo** |
 | C14 | Full-mode scan for local files (dedup signature, FracMinHash duplicates) via `fqscan.c` | reuse `rawaudit/bin/fqscan.c` | **todo** |
 | C15 | Archive Scout (Tier 0): ENA and SRA records per run, batched, retried, validated and cached; failures are reported and never cached | `src/gaia/rawness/scout.py` | done |
 | C19 | Planner: prior call, then archive records, then head scan, stopping once the level is settled; records bytes read and the recommended next step per run | `src/gaia/rawness/planner.py` | done |
 | C21 | Linker: ties public runs to the individuals of a metadata table through three archive names (sample alias, library, submitted files); abstains when they disagree. Optional model suggestions, never used as links | `src/gaia/rawness/linker.py`, `gaia-rawness link` | done |
 | C22 | Consistency Auditor: UDG, capture/shotgun, layout and FASTQ labels compared with the reads; each label source judged on its own; conflicts go to review and no label is changed. Thresholds in `config/consistency.json` | `src/gaia/rawness/consistency.py`, `gaia-rawness check`, `curate.py --rawness-details` | done |
+| C23 | One pipeline for both lanes: archive records, linking, metadata, read audit, label checks, then one joint table (individual + run), one change log, one review list and an eager sheet limited to suitable runs. `--aggregate-only` studies appear only as counts by level | `src/gaia/joint.py`, `gaia curate` | done (see `experiments/joint_2026-12`) |
+| C24 | Curator agent removed; its cross-field checks (coordinate swap, date interval) are rules. Revised ontology mapper is the default, the original stays as condition `B2O`. All 66 stored benchmark runs replay with no cell changed | `src/gaia/rules.py` (`row_holds`), `src/gaia/agents.py`, `experiments/reeval_2026-12/code/replay.py` | done |
 | C20 | Tier-1 BAM-header reading (`@PG`/`@RG`) for runs with no FASTQ | planner step `read_submitted_bam` | **todo** |
 | C16 | RO-Crate / PROV-O export of the calls (`wasDerivedFrom` submitted object, `wasAttributedTo` submitter vs archive) | `src/gaia/rawness/prov.py` | **todo** |
 | C18 | Batch mapping: load the bwa index once per batch. Today each file reloads hs37d5, about 2–3 min per file | `tagger.py` / TAG module | **todo** |

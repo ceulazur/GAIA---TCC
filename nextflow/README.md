@@ -51,6 +51,11 @@ scripts/run_eager_guarded.sh --input eager_input.tsv --outdir guard_results -pro
 `EAGER_REVISION` (default `2.5.3`), `NEXTFLOW_CMD` (nextflow executable; `NXF_BIN` is reserved by
 Nextflow), `EAGER_DRY_RUN=1` (run the guard, only print the eager command).
 
+nf-core/eager 2.x is written in DSL1 and does not run on current Nextflow versions, so the launcher
+starts it with `EAGER_NXF_VER` (default `22.10.6`; Nextflow fetches it on first use). That version
+needs Java 11 to 18: if the system Java is newer, set `EAGER_JAVA_HOME`, for example
+`/usr/lib/jvm/java-17-openjdk-amd64`.
+
 The `--input` value is treated as an eager TSV when its header has a `Sample_Name` column;
 otherwise it is a FASTQ glob or a directory (searched recursively). In FASTQ mode the draft TSV
 uses `Sample_Name` = individual (text before `__`), `Library_ID` = run accession, `Lane` = 1,

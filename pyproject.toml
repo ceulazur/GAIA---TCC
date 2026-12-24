@@ -35,6 +35,7 @@ dev = [
 
 
 [project.scripts]
+gaia = "gaia.cli:main"
 gaia-rawness = "gaia.rawness.cli:main"
 
 
