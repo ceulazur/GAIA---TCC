@@ -294,13 +294,26 @@ ALIAS_COLUMNS = ("Alternative_IDs", "Collection_ID", "individual_id", "skeletal_
 STUDY_COLUMNS = ("study_accession", "project")
 
 
-def read_individuals(path, id_column="", alias_columns=(), study_column="") -> list[Individual]:
-    """Indivíduos de uma tabela TSV (.janno incluído) ou CSV; linhas com o mesmo ID são unidas."""
+def read_table(path) -> list[dict]:
+    """Linhas de uma tabela TSV (.janno e .ssf incluídos) ou CSV."""
 
     with open(path, newline="", encoding="utf-8-sig") as fh:
         head = fh.readline()
         fh.seek(0)
-        rows = list(csv.DictReader(fh, delimiter="\t" if "\t" in head else ","))
+        return list(csv.DictReader(fh, delimiter="\t" if "\t" in head else ","))
+
+
+def id_column_of(rows) -> str:
+    """Coluna do indivíduo pelo nome usual, ou ``""``."""
+
+    cols = list(rows[0]) if rows else []
+    return next((c for c in (*ID_COLUMNS, "poseidon_IDs") if c in cols), "")
+
+
+def read_individuals(path, id_column="", alias_columns=(), study_column="") -> list[Individual]:
+    """Indivíduos de uma tabela TSV (.janno incluído) ou CSV; linhas com o mesmo ID são unidas."""
+
+    rows = read_table(path)
     cols = list(rows[0]) if rows else []
     for c in filter(None, (id_column, study_column, *alias_columns)):
         if c not in cols:

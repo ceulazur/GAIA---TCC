@@ -9,6 +9,7 @@ scan      lê o início de um FASTQ e escreve stats/lenhist/qualhist/sample (for
 markers   calcula marcadores de ordem/mapeamento/dano de um SAM da amostra
 classify  aplica RULES_v1 a stats/lenhist/qualhist[/markers][/tier0]
 tag       marca arquivos (registro prévio + scan + mapeamento opcional) -> rawness_tags.tsv
+check     compara rótulos (UDG, captura, layout, FASTQ) com as leituras -> consistency.tsv
 guard     verifica um TSV do nf-core/eager; sai com código 2 se a combinação for proibida
 registry  resume as chamadas prévias carregadas
 
@@ -30,10 +31,12 @@ import sys
 from pathlib import Path
 
 from . import TAGGER_VERSION
+from .consistency import (ConsistencyAuditor, claims_by_run, claims_from_eager, load_config, read_details,
+                          summarize as summarize_findings, write_findings)
 from .guard import check_eager_input, filter_eager_rows, read_eager_tsv, write_report, EAGER_COLUMNS
-from .markers import sam_markers, write_markers
+from .markers import read_targets, sam_markers, write_markers
 from .registry import RawnessRegistry
-from .linker import Linker, read_individuals, summarize as summarize_links, write_links
+from .linker import Linker, id_column_of, read_individuals, read_links, read_table, summarize as summarize_links, write_links
 from .planner import PLAN_COLUMNS, Planner, Target, summarize, targets_from_files
 from .rules import classify, load_rules
 from .scan import read_hist, read_kv, run_accession_from_name, scan_fastq
@@ -73,7 +76,7 @@ def cmd_scan(a):
 
 def cmd_markers(a):
     with open(a.sam) as fh:
-        write_markers(sam_markers(fh), f"{a.prefix}.markers.tsv")
+        write_markers(sam_markers(fh, read_targets(a.targets) if a.targets else None), f"{a.prefix}.markers.tsv")
 
 
 def cmd_classify(a):
@@ -91,12 +94,14 @@ def cmd_tag(a):
     reg = _registry(a.prior, a.prior_dups)
     records = read_records(a.tier0) if a.tier0 else {}
     rules = load_rules(a.rules)
+    targets = read_targets(a.targets) if a.targets else None
     calls, rows = [], []
     for f in a.files:
         call, row = tag_file(f, registry=reg, bwa_index=a.bwa_index, max_reads=a.max_reads,
                              threads=a.threads, udg=a.udg, rescan=a.rescan,
                              individual=a.individual or "", study=a.study or "",
-                             tier0=records.get(run_accession_from_name(f)), rules=rules)
+                             tier0=records.get(run_accession_from_name(f)), rules=rules,
+                             targets=targets)
         calls.append(call)
         if row:
             rows.append(row)
@@ -188,6 +193,34 @@ def cmd_plan(a):
     if a.records_out:
         write_records(planner.records.values(), a.records_out)
     print(json.dumps({**summarize(plan), "scout": scout.stats}, indent=2), file=sys.stderr)
+
+
+def cmd_check(a):
+    details = read_details(a.details)
+    reg = _registry((a.prior or []) + (a.calls or []), a.prior_dups)
+    for path in a.details:                       # audit_summary.tsv também traz o nível
+        if not a.calls and not a.prior:
+            reg.load(path)
+    records = read_records(a.records) if a.records else {}
+    claims: dict = {}
+    if a.table:
+        rows = read_table(a.table)
+        claims = claims_by_run(rows, a.id_column or id_column_of(rows), read_links(a.links) if a.links else None,
+                               a.run_column or None)
+        if not claims:
+            raise ValueError("a tabela não cita runs: use --links (comando link) ou --run-column")
+    if a.eager_tsv:
+        for run, found in claims_from_eager(read_eager_tsv(a.eager_tsv)).items():
+            claims[run] = claims.get(run, []) + found
+    if not (claims or records or details):
+        raise ValueError("informe --details, --records, --table ou --eager-tsv")
+    findings = ConsistencyAuditor(reg, details, records, load_config(a.config)).audit(claims)
+    write_findings(findings, a.out)
+    print(json.dumps(summarize_findings(findings), indent=2), file=sys.stderr)
+    for f in findings:
+        if f.verdict == "conflict":
+            print(f"  {f.run_accession} {f.individual} {f.check}: {f.claim_source} diz {f.claim}, "
+                  f"leituras: {f.observed} ({f.numbers})", file=sys.stderr)
 
 
 def cmd_guard(a):
@@ -287,6 +320,8 @@ def build_parser():
     s = sub.add_parser("markers")
     s.add_argument("sam")
     s.add_argument("prefix")
+    s.add_argument("--targets", default="",
+                   help="sítios de captura (.snp ou .bed, hg19): mede a fração das leituras sobre eles")
     s.set_defaults(fn=cmd_markers)
 
     s = sub.add_parser("classify")
@@ -318,7 +353,24 @@ def build_parser():
     s.add_argument("--rescan", action="store_true", help="lê o arquivo mesmo com chamada prévia")
     s.add_argument("--tier0", default="", help="archive_records.tsv do comando scout/plan")
     s.add_argument("--rules", default="", help="limiares alternativos (JSON)")
+    s.add_argument("--targets", default="",
+                   help="sítios de captura (.snp ou .bed, hg19): mede a fração das leituras sobre eles")
     s.set_defaults(fn=cmd_tag)
+
+    s = sub.add_parser("check")
+    common(s)
+    s.add_argument("--details", action="append", default=[],
+                   help="tabela --details do comando tag, ou audit_summary.tsv do rawaudit (repetível)")
+    s.add_argument("--calls", action="append", default=[], help="rawness_tags.tsv (repetível)")
+    s.add_argument("--records", default="", help="archive_records.tsv do comando scout/plan")
+    s.add_argument("--table", default="", help="tabela com os rótulos (.janno, .ssf, TSV ou CSV)")
+    s.add_argument("--id-column", default="")
+    s.add_argument("--run-column", default="")
+    s.add_argument("--links", default="", help="links.tsv, para tabela sem coluna de runs")
+    s.add_argument("--eager-tsv", default="", help="planilha do nf-core/eager a conferir")
+    s.add_argument("--config", default="", help="limiares alternativos (JSON)")
+    s.add_argument("--out", required=True)
+    s.set_defaults(fn=cmd_check)
 
     s = sub.add_parser("guard")
     common(s)

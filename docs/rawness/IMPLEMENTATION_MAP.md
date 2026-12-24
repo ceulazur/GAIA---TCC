@@ -53,7 +53,7 @@ Literature and positioning: [LITERATURE_REVIEW.md](LITERATURE_REVIEW.md).
 | C6 | Tagger: registry, then scan, then map, then classify; disagreements recorded | `src/gaia/rawness/tagger.py` | done |
 | C7 | Pre-eager guard G1–G8; exit code 2 = STOP | `src/gaia/rawness/guard.py` | done |
 | C8 | GAIA agent `RawnessAuditorAgent` plus `curate.py --rawness-calls` | `src/gaia/rawness/agent.py`, `scripts/curate.py` | done |
-| C9 | CLI `python -m gaia.rawness {scout,link,plan,scan,markers,classify,tag,guard,registry}`; entry point `gaia-rawness` | `src/gaia/rawness/cli.py` | done |
+| C9 | CLI `python -m gaia.rawness {scout,link,plan,scan,markers,classify,tag,check,guard,registry}`; entry point `gaia-rawness` | `src/gaia/rawness/cli.py` | done |
 | C10 | Nextflow modules PLAN / TAG / MERGE / GUARD, subworkflow `PRE_EAGER_RAWNESS`, `main.nf` | `nextflow/` | done (see `nextflow/README.md`) |
 | C11 | Guarded launcher: guard, then nf-core/eager only on PASS | `scripts/run_eager_guarded.sh` | done |
 | C12 | Tests | `tests/test_rawness_*.py` | done |
@@ -62,6 +62,7 @@ Literature and positioning: [LITERATURE_REVIEW.md](LITERATURE_REVIEW.md).
 | C15 | Archive Scout (Tier 0): ENA and SRA records per run, batched, retried, validated and cached; failures are reported and never cached | `src/gaia/rawness/scout.py` | done |
 | C19 | Planner: prior call, then archive records, then head scan, stopping once the level is settled; records bytes read and the recommended next step per run | `src/gaia/rawness/planner.py` | done |
 | C21 | Linker: ties public runs to the individuals of a metadata table through three archive names (sample alias, library, submitted files); abstains when they disagree. Optional model suggestions, never used as links | `src/gaia/rawness/linker.py`, `gaia-rawness link` | done |
+| C22 | Consistency Auditor: UDG, capture/shotgun, layout and FASTQ labels compared with the reads; each label source judged on its own; conflicts go to review and no label is changed. Thresholds in `config/consistency.json` | `src/gaia/rawness/consistency.py`, `gaia-rawness check`, `curate.py --rawness-details` | done |
 | C20 | Tier-1 BAM-header reading (`@PG`/`@RG`) for runs with no FASTQ | planner step `read_submitted_bam` | **todo** |
 | C16 | RO-Crate / PROV-O export of the calls (`wasDerivedFrom` submitted object, `wasAttributedTo` submitter vs archive) | `src/gaia/rawness/prov.py` | **todo** |
 | C18 | Batch mapping: load the bwa index once per batch. Today each file reloads hs37d5, about 2–3 min per file | `tagger.py` / TAG module | **todo** |
@@ -208,7 +209,28 @@ Truth: the run-to-individual links that Poseidon curators made by hand in 29 Min
 - **Is a model needed?** Not for linking. For the 108 runs no name matches, a local 4B model suggested 81 right and 3 wrong, and abstained on all 33 test runs whose individual was missing from the table. On the 16 conflicts it was always wrong, so it is not asked about them. Nearly all these cases come from two packages.
 - **The 385 AADR-matched runs of PRJEB106907 (plan task 5.1) are not usable as a benchmark:** the archive alias is the AADR ID itself.
 
+### Added 24 Dec 2026: Consistency Auditor
+
+Labels are compared with the reads; a contradiction goes to review and no label is changed. Data, scripts and every number: `experiments/consistency_2026-12/`.
+
+| check | label | evidence |
+|---|---|---|
+| `udg` | UDG none / half / full | C→T excess at the 2nd base relative to the 1st, with a 3-sigma margin |
+| `enrichment` | shotgun / 1240k / capture | share of autosomal reads on 1240k sites (needs `tag --bwa-index --targets SITES.snp`) |
+| `layout` | paired / single | merged-read names, number of FASTQ served or listed in the eager sheet |
+| `fastq_content` | submitted as FASTQ | level R3/R4 |
+
+    gaia-rawness tag --bwa-index hs37d5.fa --targets 1240k.snp --details details.tsv --out calls.tsv *.fastq.gz
+    gaia-rawness check --details details.tsv --calls calls.tsv --records archive_records.tsv --table my.janno --links links.tsv --out consistency.tsv
+    python scripts/curate.py ... --rawness-calls calls.tsv --rawness-details details.tsv --rawness-records archive_records.tsv
+
+- **Fair test (61 runs not used to set the thresholds):** 1 UDG conflict with the curator labels, and it looks like a real upload error (Carlhoff ERR5490526 holds the same reads as ERR5490529). Wrong labels injected into the same runs: 24 of 30 detected for untreated libraries and none accepted; for half-UDG 28 of 88 detected and 2 accepted, the rest undecided.
+- **Runs with an earlier call are not reopened by `tag`,** so they have no damage or on-target numbers; add `--rescan`, or pass an `audit_summary.tsv` as `--details`.
+- **Not in the Nextflow pipeline yet.** `check --eager-tsv` can be run on the sheet by hand.
+
 ## 8. Known limits
+
+- The Consistency Auditor abstains on about half of UDG labels when only the first 20,000 reads are seen. It has one fully UDG-treated run in its fair test. Capture is recognised for 1240k-like panels only.
 
 - The Linker compares names only. It cannot tell that two correct-looking names are swapped in every field, and it finds nothing when the study uses other names (`IRN01` deposited as `IRNS01`: 107 of the 124 runs left for review).
 - Links other than `exact` carry `needs_review = True` but are used by the guard and `curate.py`. For the guard they only add a warning (G8).

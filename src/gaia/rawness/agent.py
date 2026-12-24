@@ -17,22 +17,25 @@ Cada valor gera um ``Change`` (agente ``rawness_auditor``, origem
 e uma sugestão ``REVIEW_REQUIRED``. Princípios do GAIA preservados:
 nada é inferido sem evidência (run sem chamada = ``unaudited``) e
 toda transformação fica registrada.
+
+``ConsistencyAuditorAgent`` acrescenta ``Label_Check`` e
+``Label_Check_Details``: os rótulos (UDG, captura, layout, FASTQ)
+comparados com as leituras, com diagnósticos ``CA0x`` para conflitos.
 """
 
 from __future__ import annotations
-
-import re
 
 from collections import Counter
 
 import pandas as pd
 
 from ..diagnostics import Diagnostic
+from .consistency import RUN_COLUMNS, ConsistencyAuditor, claims_from_table_row, summarize
+from .consistency import runs_of_row as _runs_of
 from .registry import RawnessRegistry
 from .tags import ROLE_SEVERITY, worst_role
 
 AGENT = "rawness_auditor"
-RUN_COLUMNS = ("Run_ID", "run_accession", "Run", "run_accessions", "Run_Accession", "Genetic_ID_runs")
 NEW_COLUMNS = ("Read_Processing_Level", "Rawness_Tags", "Eager_Role", "Rawness_Evidence")
 LEVEL_ORDER = {"R0": 0, "R1": 1, "R2": 2, "R3": 3, "R4": 4}
 
@@ -59,17 +62,6 @@ DIAG = {
              "Read provenance not documented (FAIR R1.2).",
              "Run the GAIA_RAWNESS Nextflow module on the downloaded FASTQ."),
 }
-
-
-def _runs_of(row: dict, run_column: str | None) -> list[str]:
-    cols = [run_column] if run_column else [c for c in RUN_COLUMNS if c in row]
-    runs = []
-    for c in cols:
-        v = row.get(c)
-        if v is None or (isinstance(v, float) and pd.isna(v)):
-            continue
-        runs += [t for t in re.split(r"[;,\s]+", str(v)) if re.match(r"^[EDS]RR\d+", t)]
-    return list(dict.fromkeys(runs))
 
 
 def _worst_level(levels) -> str:
@@ -190,15 +182,121 @@ class RawnessAuditorAgent:
             result.curated[c] = annotated[c].values
         result.changes.extend(changes)
         result.suggestions.extend(sugg)
-        report = result.diagnostics_after or {}
-        report.setdefault("diagnostics", [])
-        report["diagnostics"].extend(d.to_dict() for d in diags)
-        summ = report.get("summary")
-        if isinstance(summ, dict) and isinstance(summ.get("total_diagnostics"), int):
-            summ["total_diagnostics"] += len(diags)
-        result.diagnostics_after = report
+        _add_diagnostics(result, diags)
         result.metadata["rawness"] = summary
         return summary
+
+
+# ------------------------------------------------------------
+# Consistency Auditor
+# ------------------------------------------------------------
+
+CHECK_AGENT = "consistency_auditor"
+CHECK_COLUMNS = ("Label_Check", "Label_Check_Details")
+CHECK_DIAG = {
+    "udg": ("CA01", "UDG", "The UDG label does not match the damage pattern of the reads.",
+            "Damage-based authentication and terminal trimming would use the wrong setting.",
+            "Check the library protocol, and whether this run belongs to this individual."),
+    "enrichment": ("CA02", "Capture_Type", "The capture or shotgun label does not match where the reads fall.",
+                   "Coverage, endogenous % and genotype calling assumptions would be wrong.",
+                   "Check the data type in the paper; archive strategy fields are often generic."),
+    "layout": ("CA03", "library_layout", "The library layout label does not match the files served.",
+               "Merged or single-file reads run as paired-end will fail or be processed wrongly.",
+               "Run these reads as single-end, or find the mate file."),
+    "fastq_content": ("CA04", "submitted_format", "Submitted as FASTQ, but it holds only mapped reads.",
+                      "Endogenous %, complexity and screening are invalid.",
+                      "Treat as a mapped export; request the raw reads."),
+}
+
+
+class ConsistencyAuditorAgent:
+    """Anexa ``Label_Check`` aos registros e manda conflitos para revisão. Não altera rótulos."""
+
+    name = CHECK_AGENT
+
+    def __init__(self, auditor: ConsistencyAuditor, run_column: str | None = None, links: dict | None = None):
+        self.auditor = auditor
+        self.run_column = run_column
+        self.links: dict = {}
+        for run, ind in (links or {}).items():
+            self.links.setdefault(ind, []).append(run)
+        self.findings: list = []
+
+    def annotate(self, df: pd.DataFrame, id_column: str | None = None):
+        """Devolve (colunas novas, changes, diagnostics, suggestions, resumo)."""
+
+        from ..agents import Change
+
+        for c in CHECK_COLUMNS:
+            if c in df.columns:
+                raise ValueError(f"coluna {c} já existe: o agente não sobrescreve dados de origem")
+        cols = {c: [] for c in CHECK_COLUMNS}
+        changes, diags, suggestions, count = [], [], [], Counter()
+        self.findings = []
+        for pos, row in enumerate(df.to_dict("records"), start=1):
+            rid = str(row.get(id_column, pos)) if id_column else str(pos)
+            runs = list(dict.fromkeys([*_runs_of(row, self.run_column), *self.links.get(rid, [])]))
+            claims = claims_from_table_row(row, "table", rid)
+            found = [f for r in runs for f in self.auditor.audit_run(r, claims)]
+            self.findings += found
+            verdicts = {f.verdict for f in found}
+            worst = next((v for v in ("conflict", "consistent", "undecided") if v in verdicts), "")
+            bad = [f for f in found if f.verdict == "conflict"]
+            text = ";".join(f"{f.run_accession}:{f.check}:{f.claim_source}={f.claim}:reads={f.observed}" for f in bad)
+            for c, v in zip(CHECK_COLUMNS, (worst, text)):
+                cols[c].append(v)
+                if v:
+                    changes.append(Change(
+                        record_id=rid, field=c, original="", final=v, agent=CHECK_AGENT, origin="rule",
+                        rule_id=f"CONSISTENCY-{c}", confidence=None,
+                        justification="labels compared with the reads; source labels unchanged", source_row=pos,
+                    ))
+            if worst:
+                count[worst] += 1
+            for f in bad:
+                code, field_, descr, impact, rec = CHECK_DIAG[f.check]
+                descr = f"{descr} {f.run_accession}: {f.claim_source} says {f.claim}, reads look {f.observed}."
+                diags.append(Diagnostic(
+                    code=code, category="label_conflict", field=field_, description=descr,
+                    scientific_impact=impact, capability="deterministic_rule", recommendation=rec,
+                    record_id=rid, source_row=pos, original_value=f.claim, severity="WARNING",
+                    status="REVIEW_REQUIRED",
+                ))
+                suggestions.append({
+                    "record_id": rid, "source_row": pos, "field": field_, "original": f.claim,
+                    "proposed": None, "agent": CHECK_AGENT, "justification": f"{descr} {f.numbers}".strip(),
+                    "status": "REVIEW_REQUIRED",
+                })
+        summary = {"records": dict(count), **summarize(self.findings)}
+        return cols, changes, diags, suggestions, summary
+
+    def apply_to_result(self, result):
+        """Lê os rótulos da tabela original (o mapeamento pode renomeá-los) e anota o resultado."""
+
+        schema = getattr(result, "operational_schema", None)
+        id_col = getattr(schema, "id_column", None)
+        frame = result.original.copy()
+        for c in result.curated.columns:             # ID e runs, se foram renomeados
+            if c not in frame.columns and (c == id_col or c in RUN_COLUMNS or c == self.run_column):
+                frame[c] = result.curated[c].values
+        cols, changes, diags, sugg, summary = self.annotate(frame, id_col)
+        for c in CHECK_COLUMNS:
+            result.curated[c] = cols[c]
+        result.changes.extend(changes)
+        result.suggestions.extend(sugg)
+        _add_diagnostics(result, diags)
+        result.metadata["consistency"] = summary
+        return summary
+
+
+def _add_diagnostics(result, diags) -> None:
+    report = result.diagnostics_after or {}
+    report.setdefault("diagnostics", [])
+    report["diagnostics"].extend(d.to_dict() for d in diags)
+    summ = report.get("summary")
+    if isinstance(summ, dict) and isinstance(summ.get("total_diagnostics"), int):
+        summ["total_diagnostics"] += len(diags)
+    result.diagnostics_after = report
 
 
 def severity_rank(role: str) -> int:

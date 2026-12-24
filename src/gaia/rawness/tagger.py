@@ -96,6 +96,7 @@ def tag_file(
     study: str = "",
     rescan: bool = False,
     rules: dict | None = None,
+    targets: dict | None = None,
 ) -> tuple[RawnessCall, dict | None]:
     """Marca um arquivo. Devolve (chamada, linha completa do classificador ou None)."""
 
@@ -117,12 +118,16 @@ def tag_file(
     res = scan_fastq(path, max_reads=max_reads)
     markers = None
     if bwa_index:
-        markers = sam_markers(map_sample(res.sample, bwa_index, threads))
+        markers = sam_markers(map_sample(res.sample, bwa_index, threads), targets)
     t0 = dict(tier0 or {})
     t0.setdefault("run_accession", run)
     row = classify(res.stats, res.lenhist, res.qualhist, markers=markers, tier0=t0,
                    mode="head", udg=udg, tag=Path(str(path)).name, sample=individual, library=run, rules=rules)
     row["bytes_read"] = res.bytes_read
+    # Evidência extra para o Consistency Auditor (não entra em RULES_v1).
+    row["n_per_read"] = round(res.stats.get("N_bases", 0) / max(1, res.stats["reads"]), 4)
+    for k in ("ct_5p1_sites", "ct_5p2_sites", "mt_share", "target_reads", "on_target_share"):
+        row[k] = (markers or {}).get(k, "")
     call = call_from_row(row, str(path), individual, study, mapped=markers is not None)
     if prior is not None:
         same = prior.eager_role == call.eager_role

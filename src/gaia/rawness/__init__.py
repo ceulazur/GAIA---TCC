@@ -12,11 +12,12 @@ Módulos (somente biblioteca padrão, exceto ``agent``):
 - ``scout``     Archive Scout: registros ENA/SRA por run, com cache (Tier 0)
 - ``planner``   decide até que tier cada run precisa ir e registra o custo
 - ``linker``    liga runs aos indivíduos da tabela pelos nomes, ou se abstém
+- ``consistency`` Consistency Auditor: rótulos (UDG, captura, layout, FASTQ) contra as leituras
 - ``registry``  chamadas prévias (pilot v0, rawaudit v1, AADR, triagem de metadados)
 - ``tags``      vocabulário controlado de tags e papel para o nf-core/eager
 - ``guard``     bloqueio pré-eager: impede misturar exportações mapeadas com leituras brutas
 - ``agent``     agente GAIA que anexa as tags aos registros curados (usa pandas)
-- ``cli``       ``python -m gaia.rawness {scout,link,plan,scan,classify,tag,guard}``
+- ``cli``       ``python -m gaia.rawness {scout,link,plan,scan,classify,tag,check,guard}``
 """
 
 TAGGER_VERSION = "0.2.0"

@@ -14,8 +14,10 @@ Uso típico (feito pelo módulo Nextflow ou pela CLI):
 
 from __future__ import annotations
 
+import gzip
 import re
 
+from bisect import bisect_left
 from collections import Counter, defaultdict
 
 NP = 15
@@ -77,15 +79,43 @@ def _aligned_ref_bases(seq: str, cigar: str, md: str):
     return out
 
 
-def sam_markers(sam_lines) -> dict:
-    """Calcula os marcadores a partir de linhas SAM (iterável de str)."""
+def read_targets(path) -> dict:
+    """Sítios de captura por cromossomo: EIGENSTRAT ``.snp`` (posição na 4ª coluna) ou BED."""
+
+    path = str(path)
+    bed = path.endswith((".bed", ".bed.gz"))
+    names = {"23": "X", "24": "Y", "90": "MT"}
+    out = defaultdict(list)
+    with (gzip.open if path.endswith(".gz") else open)(path, "rt") as fh:
+        for line in fh:
+            f = line.split()
+            if len(f) < 3 or f[0].startswith(("#", "track", "browser")):
+                continue
+            if bed:                              # intervalos largos entram base a base
+                out[f[0].removeprefix("chr")].extend(range(int(f[1]) + 1, int(f[2]) + 1))
+            else:
+                out[names.get(f[1], f[1])].append(int(f[3]))
+    if not out:
+        raise ValueError(f"{path}: nenhum sítio lido")
+    return {c: sorted(v) for c, v in out.items()}
+
+
+def sam_markers(sam_lines, targets: dict | None = None) -> dict:
+    """Calcula os marcadores a partir de linhas SAM (iterável de str).
+
+    Com ``targets`` (``read_targets``) mede também a fração das leituras
+    autossômicas únicas que cobre algum sítio: ~2% em shotgun, dezenas
+    de % em captura.
+    """
 
     contigs = []
     blocks = defaultdict(list)
     ct5 = [[0, 0] for _ in range(NP)]
     ga3 = [[0, 0] for _ in range(NP)]
     n_dmg = n_term = 0
+    n_mapped = n_mt = n_auto = n_on = 0
     seen = set()
+    counted = set()
     for line in sam_lines:
         if not line or line.startswith("@"):
             if line.startswith("@SQ"):
@@ -108,6 +138,17 @@ def sam_markers(sam_lines) -> dict:
             continue
         unmapped = bool(flag & 0x4)
         blocks[blk].append((idx, not unmapped, mapq, None if unmapped else rname, -1 if unmapped else pos))
+        if not unmapped and idx not in counted:
+            counted.add(idx)
+            chrom = rname.removeprefix("chr")
+            n_mapped += 1
+            n_mt += chrom in ("MT", "M")
+            if targets and mapq >= 25 and chrom.isdigit():
+                span = sum(int(n) for n, op in CIGAR_RE.findall(cigar) if op in "MDN=X")
+                sites = targets.get(chrom, [])
+                k = bisect_left(sites, pos)
+                n_auto += 1
+                n_on += k < len(sites) and sites[k] < pos + span
         if unmapped or mapq < 25 or idx in seen:
             continue
         md = next((t[5:] for t in f[11:] if t.startswith("MD:Z:")), None)
@@ -177,11 +218,16 @@ def sam_markers(sam_lines) -> dict:
     M["dmg_reads"] = n_dmg
     M["ct_5p1"] = frac(ct5[0])
     M["ct_5p2"] = frac(ct5[1])
+    M["ct_5p1_sites"], M["ct_5p2_sites"] = ct5[0][1], ct5[1][1]
     M["ct_5p3"] = frac(ct5[2])
     M["ct_interior"] = sum(x[0] for x in ct5[10:]) / max(1, sum(x[1] for x in ct5[10:]))
     M["ga_3p1"] = frac(ga3[0])
     M["ga_interior"] = sum(x[0] for x in ga3[10:]) / max(1, sum(x[1] for x in ga3[10:]))
     M["frac_reads_terminal_damage"] = n_term / n_dmg if n_dmg else float("nan")
+    M["mt_share"] = n_mt / n_mapped if n_mapped else float("nan")
+    if targets:
+        M["target_reads"] = n_auto
+        M["on_target_share"] = n_on / n_auto if n_auto else float("nan")
     M["markers_source"] = "gaia.rawness.markers"
     return M
 

@@ -26,8 +26,10 @@ from gaia.pipeline import (
 )
 from gaia.report import write_curation_result
 from gaia.rawness.registry import RawnessRegistry
-from gaia.rawness.agent import RawnessAuditorAgent
+from gaia.rawness.agent import ConsistencyAuditorAgent, RawnessAuditorAgent
+from gaia.rawness.consistency import ConsistencyAuditor, read_details, write_findings
 from gaia.rawness.linker import read_links
+from gaia.rawness.scout import read_records
 
 
 # ============================================================
@@ -151,6 +153,28 @@ def parse_args():
     )
 
     parser.add_argument(
+        "--rawness-details",
+        type=Path,
+        action="append",
+        default=[],
+        help=(
+            "Tabela --details de 'gaia-rawness tag' ou audit_summary.tsv "
+            "(repetível). Habilita o Consistency Auditor: rótulos de UDG, "
+            "captura, layout e FASTQ contra as leituras. Exige --rawness-calls."
+        ),
+    )
+
+    parser.add_argument(
+        "--rawness-records",
+        type=Path,
+        default=None,
+        help=(
+            "archive_records.tsv de 'gaia-rawness scout': confere também os "
+            "rótulos do arquivo público. Exige --rawness-calls."
+        ),
+    )
+
+    parser.add_argument(
         "--run-column",
         default=None,
         help="Coluna com os runs ENA/SRA (padrão: detecção automática).",
@@ -203,6 +227,8 @@ def validate_args(args):
         *args.rawness_calls,
         *args.rawness_dups,
         args.rawness_links,
+        *args.rawness_details,
+        args.rawness_records,
     ]
 
     for path in paths:
@@ -215,6 +241,9 @@ def validate_args(args):
 
     if args.rawness_links and not args.rawness_calls:
         raise ValueError("--rawness-links exige --rawness-calls.")
+
+    if (args.rawness_details or args.rawness_records) and not args.rawness_calls:
+        raise ValueError("--rawness-details e --rawness-records exigem --rawness-calls.")
 
     if args.limit is not None and args.limit <= 0:
 
@@ -419,6 +448,8 @@ def execute(args):
     # --------------------------------------------------------
 
     rawness_summary = None
+    consistency_summary = None
+    findings = []
 
     if args.rawness_calls:
 
@@ -434,10 +465,12 @@ def execute(args):
         for path in args.rawness_dups:
             registry.load_pilot_duplicates(path)
 
+        links = read_links(args.rawness_links) if args.rawness_links else None
+
         rawness_summary = RawnessAuditorAgent(
             registry,
             run_column=args.run_column,
-            links=read_links(args.rawness_links) if args.rawness_links else None,
+            links=links,
         ).apply_to_result(result)
 
         print(
@@ -446,6 +479,29 @@ def execute(args):
             f"{rawness_summary['records_with_runs']} | "
             f"papéis: {rawness_summary['roles']}"
         )
+
+        if args.rawness_details or args.rawness_records:
+
+            agent = ConsistencyAuditorAgent(
+                ConsistencyAuditor(
+                    registry,
+                    details=read_details(args.rawness_details),
+                    records=(
+                        read_records(args.rawness_records)
+                        if args.rawness_records
+                        else None
+                    ),
+                ),
+                run_column=args.run_column,
+                links=links,
+            )
+            consistency_summary = agent.apply_to_result(result)
+            findings = agent.findings
+
+            print(
+                f"Rótulos conferidos em {consistency_summary['runs']} runs | "
+                f"com conflito: {consistency_summary['runs_with_conflict']}"
+            )
 
     # --------------------------------------------------------
     # 6. Metadados da execução
@@ -486,6 +542,7 @@ def execute(args):
         "original_dataset_records": total_records,
         "record_limit": args.limit,
         "rawness": rawness_summary,
+        "consistency": consistency_summary,
     }
 
     # --------------------------------------------------------
@@ -505,6 +562,9 @@ def execute(args):
         license_declared=args.license,
         meta=meta,
     )
+
+    if consistency_summary is not None:
+        write_findings(findings, Path(output) / "consistency.tsv")
 
     # --------------------------------------------------------
     # 8. Resumo
