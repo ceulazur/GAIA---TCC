@@ -1,4 +1,4 @@
-# Linker benchmark (22 Dec 2026, plan task 5.1)
+# Linker benchmark (22 Dec 2026)
 
 Truth: 5,018 runs in 29 packages linked to individuals by Poseidon curators (`poseidon_IDs` in the `.ssf` files of
 [minotaur-recipes](https://github.com/poseidon-framework/minotaur-recipes), commit `0efacef`). That repository is

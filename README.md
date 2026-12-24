@@ -1,233 +1,245 @@
-# GAIA — Curadoria Inteligente de Metadados de DNA Antigo
+# GAIA: Intelligent Curation of Ancient DNA Metadata
 
-> Sistema multiagente híbrido para curadoria e padronização de metadados de DNA antigo, orientado pelos princípios FAIR.
+> A hybrid multi-agent system that curates and standardises ancient DNA metadata, guided by the FAIR principles.
 
+## About
 
+GAIA helps researchers curate ancient DNA (aDNA) metadata. It combines deterministic rules, large language models (LLMs) and domain ontologies.
 
+Metadata in palaeogenomics are heterogeneous, inconsistent and rarely standardised, which makes data hard to integrate, interpret and reuse. GAIA aims to improve their quality and interoperability, with the FAIR principles (*Findable, Accessible, Interoperable and Reusable*) as reference.
 
-## Sobre o projeto
+GAIA also checks the sequencing reads behind the metadata. Many public "FASTQ" files are not raw reads but exports of already mapped reads, and mixing the two gives wrong statistics. GAIA identifies them before [nf-core/eager](https://nf-co.re/eager) runs.
 
-O GAIA é um sistema multiagente desenvolvido para auxiliar pesquisadores na curadoria de metadados de DNA antigo (DNAa), combinando regras determinísticas, modelos de linguagem de grande escala (LLMs) e ontologias de domínio.
+## Goal
 
-O projeto surge da necessidade de lidar com a heterogeneidade, a inconsistência e a ausência de padronização dos metadados utilizados em pesquisas paleogenômicas, fatores que dificultam a integração, a interpretação e a reutilização científica dos dados.
+Develop and evaluate a hybrid multi-agent system for the automated curation and ontology-based standardisation of descriptive aDNA metadata, considering data quality, traceability of every change and the FAIR principles.
 
-Sua proposta é contribuir para a qualidade e a interoperabilidade dos metadados, tendo como referência os princípios FAIR  (*Findable, Accessible, Interoperable and Reusable)*.
+## Features
 
-## Objetivo
+- Recognises metadata schemas and maps their fields.
+- Diagnoses structural and semantic inconsistencies, missing values and conflicts between fields.
+- Normalises values with deterministic rules, with optional LLM support.
+- Maps tissue names to the Uberon anatomy ontology.
+- Links public sequencing runs to the individuals of a table.
+- Classifies FASTQ files as raw reads or processed exports, and stops nf-core/eager when they would be mixed.
+- Compares labels (UDG treatment, capture, layout) with what the reads show.
+- Logs every change and sends uncertain cases to human review.
+- Reports data quality and FAIR indicators.
 
-Desenvolver e avaliar um sistema multiagente híbrido para a curadoria automatizada e a padronização ontológica de metadados descritivos de DNA antigo, considerando a qualidade dos dados, a rastreabilidade das transformações e os princípios FAIR.
+## Architecture
 
-## Funcionalidades
+| Component | Responsibility |
+| --- | --- |
+| Schema recognition | Finds the fields of a table and their equivalents in other metadata schemas. |
+| Rules | Hold incoherent values for review (possibly swapped coordinates, dates out of order). |
+| Normaliser agent | Standardises values with deterministic rules and, optionally, an LLM. |
+| Ontology agent | Links descriptive terms to ontology concepts. |
+| Archive Scout and Planner | Fetch ENA/SRA records and read only as much of each run as is needed to classify it. |
+| Linker | Ties each public run to an individual of the table, or abstains. |
+| Rawness Auditor | Says whether FASTQ files hold raw reads or exports of mapped reads (levels R0–R4, or `R?` when undecided). |
+| Consistency Auditor | Compares the labels with the reads. It never changes a label. |
+| Evaluation module | Measures the quality of the results and compares experimental conditions. |
 
-- Reconhecimento e mapeamento de esquemas de metadados.
-- Diagnóstico de inconsistências estruturais e semânticas.
-- Identificação de valores ausentes e conflitos entre campos.
-- Normalização de valores por regras determinísticas.
-- Utilização de LLMs como apoio à interpretação semântica.
-- Padronização terminológica com ontologias de domínio.
-- Registro das operações de curadoria.
-- Avaliação experimental da qualidade dos metadados.
-- Geração de relatórios e visualizações.
+Deterministic steps come first. A language model is used only where a value needs interpretation, is always optional, and never decides what the reads show.
 
-## Arquitetura
+The earlier Curator agent only ran deterministic checks. They are now rules (`gaia.rules.row_holds`).
 
-O GAIA adota uma abordagem híbrida, distribuindo as responsabilidades de curadoria entre componentes especializados.
+## Curation principles
 
-| Componente                 | Responsabilidade                                                                           |
-| -------------------------- | ------------------------------------------------------------------------------------------ |
-| Reconhecimento de esquemas | Identificar campos e correspondências semânticas entre diferentes estruturas de metadados. |
-| Regras                     | Reter para revisão valores incoerentes entre campos (coordenadas trocadas, datas fora de ordem). |
-| Agente Normalizador        | Padronizar valores e representações por meio de regras determinísticas e apoio de LLMs.    |
-| Agente Ontológico          | Associar termos descritivos a conceitos de ontologias de domínio.                          |
-| Linker                     | Ligar cada run do arquivo público a um indivíduo da tabela, ou abster-se.                   |
-| Auditor de leituras        | Dizer se os FASTQ são leituras brutas ou exportações de leituras mapeadas (níveis R0–R4).  |
-| Auditor de consistência    | Comparar os rótulos (UDG, captura, layout) com o que as leituras mostram.                  |
-| Módulo de avaliação        | Mensurar a qualidade dos resultados e registrar o desempenho das abordagens experimentais. |
+- Preserve the source data.
+- Keep every change traceable.
+- Do not infer missing scientific information without evidence.
+- Treat ambiguity and uncertainty explicitly: abstain rather than guess.
+- Respect the particularities of archaeological and palaeogenomic metadata.
+- Keep experiments reproducible.
 
-A abordagem busca priorizar transformações determinísticas e utilizar modelos de linguagem em situações que demandam interpretação semântica.
+## Repository layout
 
-O antigo Agente Curador só executava verificações determinísticas; elas passaram a ser regras (`gaia.rules.row_holds`).
+| Path | Contents |
+| --- | --- |
+| `src/gaia/` | Agents and modules; the read auditor is in `src/gaia/rawness/`. |
+| `app.py` | Web interface (Streamlit). |
+| `config/` | Target fields and vocabularies. |
+| `schemas/` | Reference schemas: AADR, Poseidon, ENA, SRA and BioSample. |
+| `scripts/` | Command-line scripts for curation, diagnosis and experiments. |
+| `nextflow/` | Check that runs before nf-core/eager. |
+| `experiments/` | Benchmarks and their results. |
+| `docs/` | Technical documentation. |
+| `tests/` | Automated tests and reference data. |
+| `data/` | Demo data; `raw/` and `processed/` are for your own files. |
+| `results/`, `cache/` | Created locally: outputs and cached LLM answers. |
 
-## Princípios de curadoria
+Raw datasets, generated results, virtual environments and credentials are not versioned.
 
-O desenvolvimento do GAIA é orientado pelas seguintes diretrizes:
+## Technologies
 
-- Preservação dos dados de origem.
-- Rastreabilidade das transformações realizadas.
-- Não inferência de informações científicas ausentes sem evidências.
-- Tratamento explícito de ambiguidades e incertezas.
-- Respeito às particularidades dos metadados arqueológicos e paleogenômicos.
-- Reprodutibilidade dos procedimentos experimentais.
+| Technology | Use |
+| --- | --- |
+| Python 3.10 or later | Implementation. |
+| pandas, PyYAML | Metadata handling and configuration. |
+| Streamlit | Web interface. |
+| Gemini | Hosted LLM (optional). |
+| Ollama, llama.cpp | Local LLMs (optional). |
+| Uberon | Anatomical concepts. |
+| bwa | Maps a sample of the reads (optional). |
+| Nextflow, nf-core/eager | Read check before eager, and aDNA processing (optional). |
+| Matplotlib, Seaborn | Plots. |
+| pytest | Automated tests. |
 
-Essas diretrizes orientam a implementação e a avaliação do sistema.
+## Installation
 
-## Estrutura do repositório
+**1. Clone the repository**
 
-| Diretório         | Descrição                                            |
-| ----------------- | ---------------------------------------------------- |
-| `src/gaia/`       | Implementação dos agentes e módulos do sistema.      |
-| `config/`         | Esquemas, vocabulários e configurações de curadoria. |
-| `scripts/`        | Scripts de execução, diagnóstico e experimentação.   |
-| `tests/`          | Testes automatizados e dados de referência.          |
-| `data/raw/`       | Conjuntos de dados originais.                        |
-| `data/processed/` | Dados intermediários e processados.                  |
-| `results/`        | Resultados e relatórios experimentais.               |
-| `docs/`           | Documentação técnica e registros de desenvolvimento. |
-| `cache/`          | Cache local das interações com modelos de linguagem. |
-
-Os conjuntos de dados brutos, resultados gerados, ambientes virtuais e credenciais não são versionados no repositório.
-
-## Tecnologias
-
-| Tecnologia           | Aplicação                                  |
-| -------------------- | ------------------------------------------ |
-| Python               | Implementação do sistema.                  |
-| Pandas               | Manipulação e análise de metadados.        |
-| PyYAML               | Configuração de esquemas e vocabulários.   |
-| Gemini               | Apoio à interpretação semântica por LLM.   |
-| Gemma / Ollama       | Execução local de modelos de linguagem.    |
-| Uberon               | Padronização de conceitos anatômicos.      |
-| Matplotlib e Seaborn | Visualização dos resultados experimentais. |
-| Pytest               | Testes automatizados.                      |
-
-## Instalação
-
-**1. Clone o repositório**
-
-```
+```bash
 git clone https://github.com/ceulazur/GAIA---TCC.git
 cd GAIA---TCC
 ```
 
-**2. Crie um ambiente virtual**
+**2. Create and activate a virtual environment**
 
-```
+```bash
 python -m venv .venv
+source .venv/bin/activate          # Linux or macOS
 ```
 
-Ativação no Windows (PowerShell):
+On Windows (PowerShell), activate it with `.\.venv\Scripts\Activate.ps1`.
 
-```
-.\.venv\Scripts\Activate.ps1
-```
+**3. Install**
 
-Ativação no Linux ou macOS:
-
-```
-source .venv/bin/activate
-```
-
-**3. Instale as dependências**
-
-```
+```bash
 python -m pip install -r requirements.txt
 python -m pip install -e .
 ```
 
-**4. Configure o ambiente**
+This also installs the `gaia` and `gaia-rawness` commands.
 
-Crie um arquivo `.env` utilizando o arquivo `.env.example` como referência.
+**4. Configure a language model (optional)**
 
-A utilização de modelos de linguagem depende da configuração do provedor escolhido. As funcionalidades determinísticas podem ser utilizadas sem uma chave de API.
+Copy `.env.example` to `.env` and fill in the provider you want. Everything deterministic works without a model or an API key. With `gemini`, metadata values are sent to an external service; `ollama` and `llamacpp` run on the server you configure, by default your own computer.
 
-## Utilização
+## Usage
 
-### Pipeline completo (metadados e leituras)
+The web interface, the command-line help and some messages are in Portuguese.
 
+### Web interface
+
+```bash
+streamlit run app.py
 ```
-gaia curate --table pacote.janno --runs pacote.ssf --out resultados/pacote \
+
+It covers loading a table, mapping its fields, diagnosis, curation, human review, FAIR indicators and export.
+
+### Full pipeline: metadata and reads
+
+```bash
+gaia curate --table package.janno --runs package.ssf --out results/package \
     --obo uberon-basic.obo --bwa-index hs37d5.fa --targets 1240k.snp
 ```
 
-Em uma execução: registros do arquivo público, ligação de runs a indivíduos, curadoria dos metadados, auditoria das leituras (só o início de cada FASTQ) e conferência dos rótulos. Só `--table`, `--runs` (ou `--study`) e `--out` são obrigatórios; o que faltar vira abstenção, não suposição.
+One command fetches the archive records, links runs to individuals, curates the metadata, audits the reads (only the start of each FASTQ) and checks the labels. Only `--table`, `--runs` (or `--study`) and `--out` are required. Whatever is missing leads to an abstention, not a guess.
 
-| Saída | Conteúdo |
+| Output | Contents |
 | --- | --- |
-| `joint.tsv` | uma linha por indivíduo e run (chave: ID do indivíduo + `run_accession`) |
-| `change_log.tsv` | um só registro para as duas linhas: componente, campo, valor antigo, valor novo, evidência, abstenção |
-| `review.tsv` | o que precisa de decisão humana |
-| `eager_input.tsv` | planilha do nf-core/eager só com runs adequados; os demais, com o motivo, em `eager_excluded.tsv` |
-| `report.md`, `summary.json` | resumo e custo (tempo, bytes, tokens) |
-| `runs/`, `metadata/` | detalhes de cada etapa |
+| `joint.tsv` | One row per individual and run (key: individual ID + `run_accession`). |
+| `change_log.tsv` | One log for metadata and reads: component, field, old value, new value, evidence, abstention. |
+| `review.tsv` | What needs a human decision, including every value chosen by a model. |
+| `eager_input.tsv` | nf-core/eager sheet with suitable runs only; the others, with the reason, are in `eager_excluded.tsv`. |
+| `report.md`, `summary.json` | Summary and cost (time, bytes, tokens). |
+| `runs/`, `metadata/` | Details of each step. |
 
-- `--aggregate-only PRJEB...`: o estudo aparece só como contagem por nível (`aggregate_counts.tsv`), sem nenhuma linha por indivíduo. Se um run do estudo não puder ser ligado a um indivíduo, o relatório pede conferência manual.
-- `--llm llamacpp|ollama|gemini`: modelo de linguagem opcional para normalização e ontologia (ver `.env.example`).
-- `--ontology-mapper original`: mapeador ontológico do TCC, para comparação.
+Main options (`gaia curate --help` lists all):
 
-- `--prior` e `--details`: retoma uma execução em que o arquivo público recusou alguns runs, usando `runs/rawness_calls.tsv` e `runs/details.tsv` da anterior; os runs já decididos não são relidos.
+- `--aggregate-only PRJEB...`: the study appears only as counts per level (`aggregate_counts.tsv`), with no row per individual. If one of its runs cannot be linked to an individual, the report asks for a manual check.
+- `--llm llamacpp|ollama|gemini`: optional model for normalisation and ontology mapping.
+- `--ontology-mapper original`: the ontology mapper of the original thesis, for comparison.
+- `--prior` and `--details`: resume a run in which the archive refused some files, using `runs/rawness_calls.tsv` and `runs/details.tsv` from the previous output. Runs already settled are not read again.
+- `--max-tier 0`: use archive records only and read no FASTQ.
 
-Um exemplo com dois pacotes reais está em `experiments/joint_2026-12/`. Para executar o nf-core/eager depois da guarda, veja `nextflow/README.md`.
+[`experiments/joint_2026-12/`](experiments/joint_2026-12/README.md) shows two real packages. To run nf-core/eager behind the check, see [`nextflow/README.md`](nextflow/README.md).
 
-### Reconhecimento de esquemas
+### Metadata only
 
-```
-python scripts/inspect_schema.py --input caminho/dados.tsv
-```
-
-### Reconhecimento de esquemas com apoio de LLM
-
-```
-python scripts/inspect_schema.py --input caminho/dados.tsv --llm gemini
+```bash
+python scripts/curate.py --input data.tsv --out results/data
 ```
 
-Para utilizar um modelo local, substitua `gemini` por `ollama`, com o serviço devidamente configurado.
+It writes the curated table, change log, diagnostics, FAIR report and review suggestions. Read audits made earlier can be added with `--rawness-calls`.
 
-### Diagnóstico estrutural
+### Reads only
 
+```bash
+gaia-rawness tag --bwa-index hs37d5.fa --out rawness_tags.tsv raw/*.fastq.gz
+gaia-rawness guard --eager-tsv eager_input.tsv --calls rawness_tags.tsv --outdir guard/
 ```
-python scripts/diagnose.py --input caminho/dados.tsv
+
+`guard` exits with code 2 when the sheet must not be run. The full list of commands is in the [implementation map](docs/rawness/IMPLEMENTATION_MAP.md).
+
+### Schema recognition and diagnosis
+
+```bash
+python scripts/inspect_schema.py --input data.tsv                 # add --llm gemini or --llm ollama for LLM support
+python scripts/diagnose.py --input data.tsv
 ```
 
-### Testes automatizados
+### Tests
 
-```
+```bash
 python -m pytest -q
 ```
 
-## Avaliação experimental
+## Experimental evaluation
 
-A metodologia experimental contempla a análise de metadados reais e experimentos controlados com inconsistências introduzidas artificialmente.
+GAIA is evaluated on real metadata and on controlled experiments with errors introduced on purpose. Quality is measured by completeness, validity, precision of the corrections, coverage, preservation of information and traceability, along with operational FAIR indicators.
 
-Entre as abordagens investigadas estão:
+| Condition (`scripts/run_experiment.py`) | What it tests |
+| --- | --- |
+| `B0` | Deterministic rules only |
+| `B1` | A single LLM does everything |
+| `B2` | Hybrid GAIA |
+| `B2O` | `B2` with the original ontology mapper |
+| `A2` | `B2` without the LLM in the normaliser |
+| `A3` | `B2` without the LLM in the ontology agent |
 
-- Curadoria baseada exclusivamente em regras determinísticas.
-- Curadoria baseada em um modelo de linguagem.
-- Curadoria por uma arquitetura multiagente híbrida.
-- Estudos de ablação dos componentes do sistema.
+Condition `A1` (no Curator) was dropped together with the Curator agent.
 
-A avaliação considera indicadores de completude, validade, precisão das correções, cobertura, preservação de informações e rastreabilidade, além de indicadores operacionais relacionados aos princípios FAIR.
+| Experiment | Question |
+| --- | --- |
+| [`reeval_2026-12`](experiments/reeval_2026-12/README.md) | How do the conditions compare on synthetic and real errors? |
+| [`linker_2026-12`](experiments/linker_2026-12/README.md) | Are runs linked to the right individual? |
+| [`consistency_2026-12`](experiments/consistency_2026-12/README.md) | Are wrong labels noticed? |
+| [`joint_2026-12`](experiments/joint_2026-12/README.md) | Does the whole pipeline work, up to nf-core/eager? |
 
-### Fontes de dados
+### Data sources
 
-- [Allen Ancient DNA Resource (AADR)](https://reich.hms.harvard.edu/allen-ancient-dna-resource-aadr)
+- [Allen Ancient DNA Resource (AADR)](https://doi.org/10.7910/DVN/FFIDCW)
 - [Poseidon Framework](https://www.poseidon-adna.org/)
-- Conjuntos de dados sintéticos para experimentos controlados.
+- [European Nucleotide Archive (ENA)](https://www.ebi.ac.uk/ena/browser/home) and [NCBI SRA](https://www.ncbi.nlm.nih.gov/sra): run records and reads
+- Synthetic datasets for controlled experiments
 
-### Recursos semânticos
+### Semantic resources
 
-- [Uberon (Uber-anatomy ontology](https://obophenotype.github.io/uberon/))
-- Vocabulários de domínio configurados no GAIA.
+- [Uberon, the Uber-anatomy ontology](https://obophenotype.github.io/uberon/)
+- Domain vocabularies configured in GAIA
 
-## Escopo e limitações
+## Scope and limitations
 
-O GAIA concentra-se na curadoria de metadados. Das sequências, lê só uma amostra para identificar como foram processadas; não abrange o processamento genômico (alinhamento completo, genotipagem) ou a validação laboratorial de amostras de DNA antigo.
+- GAIA curates metadata. It reads only a sample of the sequences, to identify how they were processed. It does not do genomic processing (full alignment, genotyping) or laboratory validation.
+- It does not replace experts. Ambiguous mappings and inconsistencies that depend on scientific context need human review.
+- The FAIR indicators are for assessment and do not certify FAIR compliance.
+- nf-core/eager has been tested with GAIA only on the first reads of each library, not on complete files.
 
-O sistema não substitui a avaliação de especialistas. Correspondências semânticas ambíguas e inconsistências que dependem de conhecimento científico contextual podem exigir revisão humana.
+## Academic context
 
-Os indicadores FAIR utilizados possuem caráter avaliativo e não constituem uma certificação de conformidade integral com os princípios FAIR.
+Developed as an undergraduate thesis (*Trabalho de Conclusão de Curso*) in Software Engineering at the Federal University of Ceará (UFC), Quixadá campus, Brazil.
 
-## Contexto acadêmico
+**Title:** GAIA: A Multi-Agent System Using FAIR Principles for the Curation of Ancient DNA Metadata (original title: *GAIA: Um Sistema Multiagente Utilizando Princípios FAIR para a Curadoria de Metadados de DNA Antigo*).
 
-Projeto desenvolvido como Trabalho de Conclusão de Curso em Engenharia de Software na Universidade Federal do Ceará (UFC), Campus Quixadá.
+**Author:** Jhordanna Gonçalves de Oliveira.
 
-**Título:** GAIA: Um Sistema Multiagente Utilizando Princípios FAIR para a Curadoria de Metadados de DNA Antigo.
+**Advisor:** Paulo Armando.
 
-**Autora:** Jhordanna Gonçalves de Oliveira.
-
-**Orientador:** Paulo Armando.
-
-**Coorientador:** Allysson Allan.
+**Co-advisor:** Allysson Allan.
 
 ---
 
-Universidade Federal do Ceará · Engenharia de Software · 2026
+Federal University of Ceará · Software Engineering · 2026

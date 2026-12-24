@@ -1,4 +1,4 @@
-# Consistency Auditor benchmark (24 Dec 2026, plan tasks 3.4 and 5.2)
+# Consistency Auditor benchmark (24 Dec 2026)
 
 Does the auditor notice a wrong label, and does it stay quiet when the label is right? Thresholds
 (`src/gaia/rawness/config/consistency.json`, version c1) were set on the 83 Minotaur and 19 calibration runs and frozen
@@ -55,8 +55,7 @@ The test assumes the curator label is right. Runs already in conflict are left o
 - Capture is recognised only for 1240k-like panels. Mostly mitochondrial samples are left undecided, because the start
   of a sorted file can look like a mitochondrial capture.
 - `ss.USER`, `OTHER` and similar labels are not interpreted.
-- The plan named reference and duplicate handling as the evidence for capture or shotgun. In the AADR audit duplicate
-  handling follows the lab's habit (removed in 94% of capture runs, but also in 16% of shotgun runs), so the share of
+- Duplicate handling was considered as evidence for capture or shotgun. In the AADR audit it follows the lab's habit (removed in 94% of capture runs, but also in 16% of shotgun runs), so the share of
   reads on target sites is used instead.
 
 ## Rerun

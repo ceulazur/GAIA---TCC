@@ -1,21 +1,38 @@
 # GAIA × rawness auditor: implementation map
 
-Status as of 19 Dec 2026. This map covers:
+Status as of 24 Dec 2026. This map covers:
 
 - integrating the FASTQ rawness auditor (`~/adna_clinical/rawness_audit_pilot` and `rawaudit_nf`, RULES_v1) into GAIA;
 - tagging the downloaded FASTQs;
-- stopping nf-core/eager before a mapped-read export is merged with newly downloaded raw reads.
+- stopping nf-core/eager before a mapped-read export is merged with newly downloaded raw reads;
+- one pipeline, `gaia curate`, that handles metadata and reads together.
+
+Paths under `~/adna_clinical` and in `Claude outputs/` are on the author's computer and are not in this repository.
 
 Literature and positioning: [LITERATURE_REVIEW.md](LITERATURE_REVIEW.md).
 
 ## 1. Why
 
-- An ENA/SRA "FASTQ" is often not raw. In the pilot, 214 of 240 local files were mapped-read exports, and about 87% of a random Minotaur sample were too.
+- An ENA/SRA "FASTQ" is often not raw. In the pilot, 214 of 240 local files were mapped-read exports. In a sample of 83 Minotaur runs, 58 (70%) were; weighted by the file formats of all 4,890 Minotaur runs with an ENA FASTQ, the estimate is about 87%.
 - nf-core/eager merges every library that shares a `Sample_Name`.
 - If an old export (R3/R4: unmapped reads removed, often deduplicated or MAPQ-filtered) is merged with a new raw download (R0–R2), the merged sample's statistics are silently wrong: endogenous %, preseq complexity, duplication, damage and contamination.
 - GAIA already curates the descriptive metadata. The auditor adds **read-level provenance** (FAIR R1.2) taken from the data itself.
 
 ## 2. Architecture
+
+There are two ways in. **`gaia curate`** starts from a metadata table and a list of public runs:
+
+```
+ table (.janno/TSV) + runs (.ssf/list/study)
+   │
+   ├─► Archive Scout ─► Linker ─────────────────────────────────┐  ENA/SRA records; run → individual
+   ├─► metadata: rules ─► normaliser ─► ontology ───────────────┤
+   └─► Planner ─► head scan ─► RULES_v1 ─► Consistency Auditor ─┤  opens a FASTQ only if the records do not settle it
+                                                                ▼
+             joint.tsv · change_log.tsv · review.tsv · eager_input.tsv (suitable runs only)
+```
+
+**The Nextflow check** starts from FASTQ files or an nf-core/eager sheet:
 
 ```
             ┌──────────────── prior reviews (adna_clinical) ────────────────┐
@@ -23,6 +40,8 @@ Literature and positioning: [LITERATURE_REVIEW.md](LITERATURE_REVIEW.md).
             │ AADR BAM audit (10,016 runs) · American metadata screen (757) │
             └───────────────────────────────┬───────────────────────────────┘
                                             ▼
+ (ENA/SRA records are looked up first by GAIA_RAWNESS_PLAN; exports settled there are not opened)
+
  downloaded FASTQ ──► GAIA_RAWNESS_TAG ─► registry lookup (rank ≥ 3 → reuse)
  (raw/<study>/        (per file)          else: scan head (Tier 2)
   <ind>__<RUN>.fq.gz)                           → bwa aln sample (Tier 3, optional)
@@ -47,7 +66,7 @@ Literature and positioning: [LITERATURE_REVIEW.md](LITERATURE_REVIEW.md).
 |---|---|---|---|
 | C1 | Tier-2 head scanner (Python port of `fqscan` head mode; local gz/plain/BAM and HTTP range) | `src/gaia/rawness/scan.py` | done |
 | C2 | Tier-3 markers from SAM: order, mapping, terminal damage (no pysam) | `src/gaia/rawness/markers.py` | done |
-| C3 | RULES_v1 classifier (faithful port, plus one GAIA guard: `R?` when trimmed, unmapped and no instrument order). Thresholds live in one file, `config/rules.json`; changing a value requires a new `version` | `src/gaia/rawness/rules.py` | done |
+| C3 | RULES_v1 classifier (faithful port, plus one GAIA guard: `R?` when trimmed, unmapped and no instrument order). Thresholds live in one file, `src/gaia/rawness/config/rules.json`; changing a value requires a new `version` | `src/gaia/rawness/rules.py` | done |
 | C4 | Tag vocabulary (20 terms), `eager_role`, evidence ranks | `src/gaia/rawness/tags.py` | done |
 | C5 | Registry of prior reviews (5 formats auto-detected; precedence by evidence rank) | `src/gaia/rawness/registry.py` | done |
 | C6 | Tagger: registry, then scan, then map, then classify; disagreements recorded | `src/gaia/rawness/tagger.py` | done |
@@ -60,15 +79,15 @@ Literature and positioning: [LITERATURE_REVIEW.md](LITERATURE_REVIEW.md).
 | C13 | FAIR score dimension "content-verified read provenance" | `src/gaia/fair.py` | **todo** |
 | C14 | Full-mode scan for local files (dedup signature, FracMinHash duplicates) via `fqscan.c` | reuse `rawaudit/bin/fqscan.c` | **todo** |
 | C15 | Archive Scout (Tier 0): ENA and SRA records per run, batched, retried, validated and cached; failures are reported and never cached | `src/gaia/rawness/scout.py` | done |
+| C16 | RO-Crate / PROV-O export of the calls (`wasDerivedFrom` submitted object, `wasAttributedTo` submitter vs archive) | planned: `src/gaia/rawness/prov.py` | **todo** |
+| C17 | Genotype-level identity for "same individual, different library" (READ/KIN/NGSCheckMate) | guard G8 upgrade | **todo** |
+| C18 | Batch mapping: load the bwa index once per batch. Today each file reloads hs37d5, about 2–3 min per file | `tagger.py` / TAG module | **todo** |
 | C19 | Planner: prior call, then archive records, then head scan, stopping once the level is settled; records bytes read and the recommended next step per run | `src/gaia/rawness/planner.py` | done |
+| C20 | Tier-1 BAM-header reading (`@PG`/`@RG`) for runs with no FASTQ | planner step `read_submitted_bam` | **todo** |
 | C21 | Linker: ties public runs to the individuals of a metadata table through three archive names (sample alias, library, submitted files); abstains when they disagree. Optional model suggestions, never used as links | `src/gaia/rawness/linker.py`, `gaia-rawness link` | done |
-| C22 | Consistency Auditor: UDG, capture/shotgun, layout and FASTQ labels compared with the reads; each label source judged on its own; conflicts go to review and no label is changed. Thresholds in `config/consistency.json` | `src/gaia/rawness/consistency.py`, `gaia-rawness check`, `curate.py --rawness-details` | done |
+| C22 | Consistency Auditor: UDG, capture/shotgun, layout and FASTQ labels compared with the reads; each label source judged on its own; conflicts go to review and no label is changed. Thresholds in `src/gaia/rawness/config/consistency.json` | `src/gaia/rawness/consistency.py`, `gaia-rawness check`, `curate.py --rawness-details` | done |
 | C23 | One pipeline for both lanes: archive records, linking, metadata, read audit, label checks, then one joint table (individual + run), one change log, one review list and an eager sheet limited to suitable runs. `--aggregate-only` studies appear only as counts by level | `src/gaia/joint.py`, `gaia curate` | done (see `experiments/joint_2026-12`) |
 | C24 | Curator agent removed; its cross-field checks (coordinate swap, date interval) are rules. Revised ontology mapper is the default, the original stays as condition `B2O`. All 66 stored benchmark runs replay with no cell changed | `src/gaia/rules.py` (`row_holds`), `src/gaia/agents.py`, `experiments/reeval_2026-12/code/replay.py` | done |
-| C20 | Tier-1 BAM-header reading (`@PG`/`@RG`) for runs with no FASTQ | planner step `read_submitted_bam` | **todo** |
-| C16 | RO-Crate / PROV-O export of the calls (`wasDerivedFrom` submitted object, `wasAttributedTo` submitter vs archive) | `src/gaia/rawness/prov.py` | **todo** |
-| C18 | Batch mapping: load the bwa index once per batch. Today each file reloads hs37d5, about 2–3 min per file | `tagger.py` / TAG module | **todo** |
-| C17 | Genotype-level identity for "same individual, different library" (READ/KIN/NGSCheckMate) | guard G8 upgrade | **todo** |
 
 ### Tag → eager role
 
@@ -79,6 +98,8 @@ Literature and positioning: [LITERATURE_REVIEW.md](LITERATURE_REVIEW.md).
 | `blocked` | SRA_LITE_QUALITIES, PMD_SELECTED, DUPLICATE_UPLOAD | G3 STOP |
 | `undetermined` | UNDETERMINED (R?, NA, metadata-only) | G5 STOP if the sample also has `raw` or `export`; otherwise warning (STOP with `--strict`) |
 | `unaudited` | no call | G4 STOP if the sample also has `raw` or `export`; otherwise warning (STOP with `--strict`) |
+
+The eight guard rules are listed in [`nextflow/README.md`](../../nextflow/README.md#guard-rules).
 
 ### Evidence precedence (the registry keeps the strongest call)
 
@@ -91,8 +112,12 @@ Literature and positioning: [LITERATURE_REVIEW.md](LITERATURE_REVIEW.md).
 
 ## 4. How to run
 
+After `pip install -e .`, `gaia-rawness` can replace `PYTHONPATH=src python3 -m gaia.rawness`, and `gaia` runs the full pipeline.
+
 ```bash
-cd ~/Downloads/GAIA---TCC
+# (0) Everything in one command: metadata, links, reads, labels, eager sheet
+gaia curate --table my.janno --runs my.ssf --out results/my --obo uberon-basic.obo --bwa-index hs37d5.fa --targets 1240k.snp
+
 A=~/adna_clinical
 PRIOR="$A/rawness_audit_pilot/results/rawness_calls_v0.tsv,$A/rawaudit_nf/validation/minotaur83_audit_summary.tsv,$A/rawaudit_nf/validation/aadr_PRJEB106907_rawness_audit_final.tsv,Claude outputs/american_cohort_rawness_screen.tsv"
 
@@ -124,9 +149,9 @@ python3 scripts/curate.py --input $A/metadata/american_adna_cohort_runs.tsv \
 
 The exact parameter names for (a) and (b) are listed in `nextflow/README.md`.
 
-## 5. Work packages for a parallel ("swarm") build
+## 5. Work packages
 
-The packages are sized so independent agents (or people) can work at the same time. Arrows show dependencies.
+The packages are sized so that several people or agents can work at the same time.
 
 | WP | Scope | Depends on | Owner type | Done when |
 |---|---|---|---|---|
@@ -134,13 +159,16 @@ The packages are sized so independent agents (or people) can work at the same ti
 | WP2 Nextflow | C10, C11 | WP1 CLI contract | pipeline agent | synthetic mixed sample → STOP, raw only → PASS ✅ |
 | WP3 Tests | C12 | WP1 | test agent | `pytest` green, existing 217 tests intact ✅ |
 | WP4 GAIA agent | C8 | WP1 | core | `curate.py --rawness-calls` adds columns, Change log and RW diagnostics ✅ |
-| WP5 Tag the new downloads | run C6 on 24 FASTQ (PRJEB37726, PRJEB6516) | WP1 | ops | `results/rawness/new_downloads_rawness_tags.tsv` ✅ |
-| WP6 Tier-0 and full mode | C14 (reuse rawaudit `fqscan.c`); C15 is done | WP2 | pipeline agent | dedup signature and FracMinHash duplicates available in local mode |
+| WP5 Tag the new downloads | run C6 on 24 FASTQ (PRJEB37726, PRJEB6516) | WP1 | ops | calls written (local file, not in the repository) ✅ |
+| WP6 Full mode | C14 (reuse rawaudit `fqscan.c`) | WP2 | pipeline agent | dedup signature and FracMinHash duplicates available in local mode |
 | WP7 FAIR and PROV | C13, C16 | WP4 | GAIA agent | FAIR report gains a "read provenance (content-verified)" check; RO-Crate export |
 | WP8 Validation (paper) | §6 below | WP1–WP6 | analysis agents (one per benchmark) | frozen gold set, synthetic benchmark, specificity CI, independent test |
 | WP9 Community | nf-core module PR, Minotaur/Poseidon field, AncientMetagenomeDir column, MInAS terms | WP2, WP8 | maintainer | PRs opened |
+| WP10 Archive records, planning, linking | C15, C19, C21 | WP1 | core | run-to-individual links checked against 5,018 curated ones ✅ |
+| WP11 Labels against reads | C22 | WP1, WP10 | core | wrong labels injected into runs not used for tuning ✅ |
+| WP12 One pipeline | C23, C24 | WP4, WP10, WP11 | core | two real packages end to end, 66 benchmark runs replayed ✅ |
 
-How each package was run in this session: WP1, WP4 and WP5 were done in the main thread; WP2, WP3 and the literature review were done by three parallel agents. WP6 to WP9 are proposed next.
+Still open: WP6 to WP9, C18 and C20.
 
 ## 6. Validation plan (aligned with what reviewers expect)
 
@@ -161,25 +189,28 @@ How each package was run in this session: WP1, WP4 and WP5 were done in the main
 
    Report specificity with a 95% CI, and the rate of abstention (`R?`).
 5. **Independent test, split by study:** extend the Minotaur random sample (83 → ~300 runs, seed fixed) with no threshold changes.
-6. **Downstream impact:** run nf-core/eager on one individual three ways (raw only; export only; raw + export merged). Show the shift in endogenous %, duplication, damage and contamination. Then show that the guard blocks the merged run. The first natural case is Lindo 2016 individual **300**, which already has a raw run and a coordinate-sorted export.
+6. **Downstream impact:** run nf-core/eager on one individual three ways (raw only; export only; raw + export merged). Show the shift in endogenous %, duplication, damage and contamination. Then show that the guard blocks the merged run. Eager has so far run only on the first reads of each library, which is not enough for this. The first natural case is Lindo 2016 individual **300**, which already has a raw run and a coordinate-sorted export.
 7. **Prevalence:** run Tier 0 plus head mode on every aDNA run in AADR/Poseidon/AncientMetagenomeDir. Report the verdict mix by year and by transformer (submitter vs archive). This is the headline number.
 
-## 7. Verified in this session (19 Dec 2026)
+## 7. What has been verified
 
-- **Tests:** `pytest` passes: 381 tests, 164 of them new for `gaia.rawness`, plus the 217 GAIA tests that already existed.
+On 24 Dec 2026 all 687 tests pass: 431 for `gaia.rawness`, and 256 for the rest of GAIA, the joint pipeline and the eager launcher.
+
+### 19 Dec 2026: first integration
+
 - **Five files with known labels**, head scan plus bwa sample, all matching the pilot:
   - Enoque65: R0
   - Posth CP18: R3, export
   - Brazil-12: R1 with SRA Lite qualities, so blocked
   - two Lindo exomes: R2
 - **Registry:** 10,924 runs loaded from the 4 earlier reviews.
-- **New downloads:** all 24 FASTQ from PRJEB37726 and PRJEB6516 are **R0 (untrimmed raw, instrument order intact)**. Calls are in `results/rawness/new_downloads_rawness_tags.tsv`. 6 were reused from the Minotaur head audit and 18 were scanned fresh.
-- **No name overlap:** none of the 10 new individuals (6 Bongers, 4 Raghavan) appears under the same name in the earlier export audits. AADR IDs differ, so a crosswalk is still needed (see C17).
+- **New downloads:** all 24 FASTQ from PRJEB37726 and PRJEB6516 are **R0 (untrimmed raw, instrument order intact)**. 6 calls were reused from the Minotaur head audit and 18 were scanned fresh.
+- **No name overlap:** none of the 10 new individuals (6 Bongers, 4 Raghavan) appears under the same name in the earlier export audits. AADR IDs differ, so this did not rule out a shared individual; the Linker (C21) was added later for names, and genotype identity is still open (C17).
 - **Real STOP:** Lindo 2016 individual `300`. Raw run SRR5031485 (R2) and export SRR6973855 (R4) are under one `Sample_Name`, so G1 fires, the pipeline stops, and the report is written.
 - **Real PASS:** Bongers UC12_12, paired-end ERR4017942. The guarded eager TSV is written.
 - **GAIA integration:** `curate.py --rawness-calls` on `american_adna_cohort_runs.tsv` (757 runs) gives 470 export, 265 undetermined and 22 raw, with 3,028 provenance entries in `changes.jsonl`.
 
-### Added 22 Dec 2026: rules file, Archive Scout, Planner
+### 22 Dec 2026: rules file, Archive Scout, Planner
 
 - **Port check on the original audits:** all 19 calibration files and 83 Minotaur runs give the same level, transformer, modifiers, flags, damage profile and `eager_ready` as rawaudit. Now a permanent test (`tests/test_rawness_audited_runs.py`). Markers recomputed from the 102 stored sample BAMs were also identical (one-off check).
 - **Archive rule** (BAM/CRAM submitted and 100% of reads aligned according to SRA → R3 export), against levels already known from the reads:
@@ -195,7 +226,7 @@ How each package was run in this session: WP1, WP4 and WP5 were done in the main
 - **24 new downloads through the Planner:** same calls as before, 27.7 MB read.
 - **Nextflow, real files:** export settled from the archive without opening it (STOP, G2); same verdict with `--archive_scout false`; Lindo `300` stopped by G1 with `--prior` and, separately, with `--bwa_index` only; UC12_12 passes.
 
-### Added 22 Dec 2026: Linker
+### 22 Dec 2026: Linker
 
 Truth: the run-to-individual links that Poseidon curators made by hand in 29 Minotaur packages (5,018 runs). Script, per-package table and the model test: `experiments/linker_2026-12/`.
 
@@ -209,9 +240,9 @@ Truth: the run-to-individual links that Poseidon curators made by hand in 29 Min
 - **Identical names can be wrong.** In PRJEB47891 the aliases are shifted (`I13890` holds `I13891.bam`). The Linker reports 16 such runs as conflicts.
 - **The rules were written after seeing the naming styles of these packages**, so 97.5% is optimistic for new data. On AADR American IDs, first run without changes: 97 of 113 IDs linked; 105 after adding leading-zero matching (`B-03`/`B_3`), which was prompted by that table. Those links have no independent truth; the non-exact ones were only read through.
 - **Is a model needed?** Not for linking. For the 108 runs no name matches, a local 4B model suggested 81 right and 3 wrong, and abstained on all 33 test runs whose individual was missing from the table. On the 16 conflicts it was always wrong, so it is not asked about them. Nearly all these cases come from two packages.
-- **The 385 AADR-matched runs of PRJEB106907 (plan task 5.1) are not usable as a benchmark:** the archive alias is the AADR ID itself.
+- **The 385 AADR-matched runs of PRJEB106907 are not usable as a benchmark:** the archive alias is the AADR ID itself.
 
-### Added 24 Dec 2026: Consistency Auditor
+### 24 Dec 2026: Consistency Auditor
 
 Labels are compared with the reads; a contradiction goes to review and no label is changed. Data, scripts and every number: `experiments/consistency_2026-12/`.
 
@@ -228,17 +259,24 @@ Labels are compared with the reads; a contradiction goes to review and no label 
 
 - **Fair test (61 runs not used to set the thresholds):** 1 UDG conflict with the curator labels, and it looks like a real upload error (Carlhoff ERR5490526 holds the same reads as ERR5490529). Wrong labels injected into the same runs: 24 of 30 detected for untreated libraries and none accepted; for half-UDG 28 of 88 detected and 2 accepted, the rest undecided.
 - **Runs with an earlier call are not reopened by `tag`,** so they have no damage or on-target numbers; add `--rescan`, or pass an `audit_summary.tsv` as `--details`.
-- **Not in the Nextflow pipeline yet.** `check --eager-tsv` can be run on the sheet by hand.
+- **Part of `gaia curate`, but not of the Nextflow check.** There, `check --eager-tsv` can be run on the sheet by hand.
+
+### 24 Dec 2026: one pipeline, and nf-core/eager
+
+Details, cost and limits: [`experiments/joint_2026-12/`](../../experiments/joint_2026-12/README.md).
+
+- **Two real packages end to end.** Campeche: 20 runs, all mapped exports, so no eager sheet. Volga-Oka: 31 runs, all raw (R1). ENA refused 4 of them at first; a second pass settled those.
+- **Count-only studies:** none of 67 identifiers of the hidden study occurs in any output file.
+- **Benchmark replay:** the 66 stored runs give the same 211,468 cells and the same change logs after the Curator was removed and the ontology mapper replaced.
+- **nf-core/eager 2.5.3** completed behind the guard on 17 libraries from an earlier audit and on 3 from a sheet written by `gaia curate`, with only the first 20,000 reads of each. **Complete files have not been run.**
 
 ## 8. Known limits
 
+- ENA refuses some connections. GAIA tries each file up to six times and then leaves the run undecided (`R?`); repeat with `--prior` and `--details`.
 - The Consistency Auditor abstains on about half of UDG labels when only the first 20,000 reads are seen. It has one fully UDG-treated run in its fair test. Capture is recognised for 1240k-like panels only.
-
 - The Linker compares names only. It cannot tell that two correct-looking names are swapped in every field, and it finds nothing when the study uses other names (`IRN01` deposited as `IRNS01`: 107 of the 124 runs left for review).
 - Links other than `exact` carry `needs_review = True` but are used by the guard and `curate.py`. For the guard they only add a warning (G8).
-
 - **Unclassified files.** Beside raw reads or a known export they stop the sample, even with `--allow_exports` (since 22 Dec 2026; Lindo `300` without `--prior` or `--bwa_index` used to pass with a warning). A sample in which every file is unclassified still passes with a warning; use `--strict` to stop it.
-
 - Head mode without `--bwa_index` cannot rule out an unsorted export of trimmed reads when the read names are not Illumina names. Such runs are called `R?` on purpose.
 - Terminal-trim detection depends on the UDG label. Quality-rescaling detection is not validated.
 - G8 (same individual, different `Sample_Name`) uses names and metadata only. Genotype identity is C17.

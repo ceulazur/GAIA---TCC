@@ -1,6 +1,6 @@
 # Literature review: auditing the "rawness" of public aDNA reads
 
-Survey date: December 2026. Scope: deposition standards for ancient DNA (aDNA) data, pipelines and QC tools, provenance and FAIR, LLM/agent metadata curation, and earlier audits of whether archived reads are raw.
+Survey date: December 2026; statements about GAIA and the unverified items in §6 rechecked on 24 Dec 2026. Scope: deposition standards for ancient DNA (aDNA) data, pipelines and QC tools, provenance and FAIR, LLM/agent metadata curation, and earlier audits of whether archived reads are raw.
 
 Verification policy: every entry in the reference table has a PMID and/or DOI that appeared in a PubMed or web-search result during this survey. Entries marked **(web)** were confirmed only through web search, not PubMed. Section 6 lists the items I could not verify.
 
@@ -20,7 +20,7 @@ Verification policy: every entry in the reference table has a PMID and/or DOI th
   6. Document archiving choices in the paper, and peer-review them.
 
   It also warns of the specific trap the auditor detects. ENA turns a submitted BAM into "generated" FASTQ, and users can mistake that FASTQ for raw data even when unmapped reads were removed. Mapped-only deposits also make the original reference bias irreversible. Günther & Nettelblad (2019) and Oliva et al. (2021) quantify that bias.
-- **Reporting standards (2025).** Souilmi et al. (2025, *AJHG*) is the "2025 AJHG" paper you had in mind. It recommends minimum reporting standards for paleogenomic analyses that are compatible with FAIR and CARE, including standardised formats, "amendments to standard metadata formats", and a reporting checklist covering sample preparation and analysis workflows. It is a reporting standard and does not detect anything automatically.
+- **Reporting standards (2025).** Souilmi et al. (2025, *AJHG*) recommends minimum reporting standards for paleogenomic analyses that are compatible with FAIR and CARE, including standardised formats, "amendments to standard metadata formats", and a reporting checklist covering sample preparation and analysis workflows. It is a reporting standard and does not detect anything automatically.
 - **Curated compendia.** These sit downstream of the archives and work on genotypes, not reads:
   - AADR (Mallick et al. 2024, *Sci Data*): curated genotypes at about 1.24M SNPs for more than 10,000 individuals.
   - Poseidon (Schmid et al., eLife reviewed preprint; bioRxiv 2024): packages genotype, context and bibliography data. It has three archives: the Community Archive, the Minotaur Archive (PMA) and the AADR Archive.
@@ -59,14 +59,14 @@ Verification policy: every entry in the reference table has a PMID and/or DOI th
   - FAIR maturity indicators and an automated evaluator: Wilkinson et al. 2019.
   - F-UJI: Devaraju & Huber 2021, *Patterns*.
 
-  These evaluators score *metadata* objects (identifiers, licences, vocabularies). They cannot tell whether the data payload matches what its metadata claims. The F-UJI authors themselves say some criteria need human judgement and that the automated tests only check the "surface". A rawness verdict is a content-level reusability signal (FAIR R1.2, provenance) that GAIA's FAIR score could add.
+  These evaluators score *metadata* objects (identifiers, licences, vocabularies). They cannot tell whether the data payload matches what its metadata claims. The F-UJI authors themselves say some criteria need human judgement and that the automated tests only check the "surface". A rawness verdict is a content-level reusability signal (FAIR R1.2, provenance). GAIA records it in the metadata; its FAIR score does not use it yet.
 - **Provenance models.**
   - W3C PROV-O (Recommendation, 30 April 2013).
   - RO-Crate (Soiland-Reyes et al. 2022, *Data Science*).
   - Workflow Run RO-Crate (Leo et al. 2024, *PLoS One*).
   - Ott et al. (2026), on combining computational and experimental provenance in RO-Crate.
 
-  nf-core and Nextflow can emit WRROC, so an auditor verdict can be attached as a `prov:Entity` with `prov:wasDerivedFrom` and `wasAttributedTo` (submitter vs archive) inside the run crate.
+  nf-core and Nextflow can emit WRROC, so an auditor verdict could be attached as a `prov:Entity` with `prov:wasDerivedFrom` and `wasAttributedTo` (submitter vs archive) inside the run crate.
 - **Archive behaviour.**
   - ENA keeps "submitted files" separate from "generated files". Generated FASTQ rewrites read headers from the run accession and spot index, and FASTQ is not generated for some BAM/CRAM types. Source: the ENA documentation, plus the ENA 2023 and 2024 *NAR* updates.
   - NCBI SRA Lite (NCBI documentation and a 2022 NCBI Insights post) replaces per-base qualities with a per-read pass/reject flag, which becomes uniform Q30 or Q3. That is an archive-side change. The "Normalized" format keeps the original qualities.
@@ -91,7 +91,7 @@ Verification policy: every entry in the reference table has a PMID and/or DOI th
   - SRA cancer RNA-seq metadata reconstruction (Metappuccino; Hak et al. 2026, *Bioinformatics*).
   - ChIP-seq GEO metadata (CistromeMeta; Piccaro et al. 2026, *Bioinformatics*).
   - Agentic retrieval and reanalysis of published omics data (Hutton et al. 2026, arXiv; PMID only).
-- **Common pattern.** These systems curate *descriptive* metadata: tissue, cell line, disease, organism. None I found checks *technical* metadata against the data itself, such as library layout, processing state or quality-score encoding. None works in aDNA. This is GAIA's point of difference: it combines deterministic content checks (the auditor) with LLM and ontology curation, so the LLM is never the sole judge of a technical claim.
+- **Common pattern.** These systems curate *descriptive* metadata: tissue, cell line, disease, organism. None I found checks *technical* metadata against the data itself, such as library layout, processing state or quality-score encoding. None works in aDNA. This is GAIA's point of difference: it combines deterministic content checks (the Rawness and Consistency Auditors) with LLM and ontology curation, and no LLM takes part in a technical verdict.
 
 ### 1.5 Earlier audits of read "rawness" and the risk of mixing processed with raw reads
 
@@ -146,7 +146,7 @@ Verification policy: every entry in the reference table has a PMID and/or DOI th
 | 34 | Pedersen BS et al. Somalier. *Genome Med* 12:62 | 2020 | PMID 32664994; 10.1186/s13073-020-00761-2 | Sketch-based identity/relatedness |
 | 35 | Ondov BD et al. Mash. *Genome Biol* 17:132 | 2016 | PMID 27323842; 10.1186/s13059-016-0997-x | MinHash distance for duplicate detection |
 | 36 | Pierce NT et al. Large-scale sequence comparisons with sourmash. *F1000Research* 8:1006 | 2019 | PMID 31508216; 10.12688/f1000research.19675.1 | FracMinHash/containment for subset detection |
-| 37 | Hera MR et al. Deriving confidence intervals for mutation rates … using FracMinHash. *Genome Res* 33:1061 | 2023 | 10.1101/gr.277651.123 **(web)** | Corrected FracMinHash containment estimator |
+| 37 | Hera MR et al. Deriving confidence intervals for mutation rates … using FracMinHash. *Genome Res* 33:1061 | 2023 | PMID 37344105; 10.1101/gr.277651.123 | Corrected FracMinHash containment estimator |
 | 38 | Irber L et al. Lightweight compositional analysis of metagenomes with FracMinHash… bioRxiv | 2022 | 10.1101/2022.01.11.475838 **(web, preprint)** | FracMinHash definition |
 | 39 | Günther T, Nettelblad C. The presence and impact of reference bias… *PLoS Genet* 15:e1008302 | 2019 | PMID 31348818; 10.1371/journal.pgen.1008302 | Why mapped-only exports bias downstream analyses |
 | 40 | Oliva A et al. Systematic benchmark of ancient DNA read mapping. *Brief Bioinform* 22 | 2021 | PMID 33834210; 10.1093/bib/bbab076 | Mapping/MAPQ choices change bias; mixing states matters |
@@ -184,6 +184,8 @@ Verification policy: every entry in the reference table has a PMID and/or DOI th
 | 72 | Breitwieser FP et al. Human contamination in bacterial genomes has created thousands of spurious proteins. *Genome Res* 29:954 | 2019 | PMID 31064768; 10.1101/gr.245373.118 | Content audit of public archives |
 | 73 | Pääbo S et al. Genetic analyses from ancient DNA. *Annu Rev Genet* 38:645 | 2004 | PMID 15568989; 10.1146/annurev.genet.37.110801.143214 | Classic aDNA authenticity criteria |
 | 74 | Orlando L et al. Ancient DNA analysis. *Nat Rev Methods Primers* 1:14 | 2021 | 10.1038/s43586-020-00011-0 **(web)** | aDNA methods primer |
+| 75 | Danecek P et al. Twelve years of SAMtools and BCFtools. *GigaScience* 10(2):giab008 | 2021 | PMID 33590861; 10.1093/gigascience/giab008 | Tools behind many mapped-read exports |
+| 76 | Langille MGI et al. "Available upon request": not good enough for microbiome data! *Microbiome* 6:8 | 2018 | PMID 29321060; 10.1186/s40168-017-0394-z | Data availability in a neighbouring field |
 
 ---
 
@@ -199,11 +201,11 @@ From the literature above:
 - FAIR evaluators *score metadata, not content* (F-UJI, FAIR maturity indicators).
 - LLM curators *normalise descriptive fields* (SPIRES, CEDAR+GPT-4, BioSample/GEO extractors).
 
-**Nothing checks, from the reads themselves, whether a public "raw" run really is raw, what processing was applied, or who applied it.** Nothing stops a pipeline when processing states are mixed within one sample. Bergström's survey was manual, covered 42 studies, and inspected metadata and file types, not read content. The auditor turns that survey into a reproducible, automated, archive-scale check.
+**Nothing checks, from the reads themselves, whether a public "raw" run really is raw, what processing was applied, or who applied it.** Nothing stops a pipeline when processing states are mixed within one sample. Bergström's survey was manual, covered 42 studies, and inspected metadata and file types, not read content. The auditor makes such a check reproducible and automatic. So far it has been applied to the reads of a few hundred runs and the BAM headers of 10,016 AADR runs, not to the whole archive.
 
 ### 3.2 The most defensible contribution
 
-The contribution is a **benchmarked, content-based provenance audit for public aDNA reads**, delivered as three parts:
+The contribution is a **benchmarked, content-based provenance audit for public aDNA reads**. This section describes the target design; the table at its end says what exists today. It has three parts:
 
 1. **Classifier.** A multi-label verdict (raw, adapter-trimmed, length-floored, collapsed/merged, mapped-only BAM export, deduplicated, MAPQ-filtered, PMD-selected, SRA-Lite quality-stripped), each label with interpretable evidence. Evidence sources:
    - read-length spectrum and hard floors;
@@ -214,10 +216,19 @@ The contribution is a **benchmarked, content-based provenance audit for public a
    - damage-profile saturation (PMD selection);
    - unmapped-fraction proxies (k-mer containment against the reference);
    - `@PG` lines of the submitted BAM, where available.
-2. **Attribution layer.** Separates submitter-side processing from archive-side transformation (ENA generated FASTQ from a submitted BAM; NCBI SRA Lite). Encoded in PROV-O terms: `wasAttributedTo` submitter vs archive, `wasDerivedFrom` the submitted object.
-3. **Pre-eager guard.** Run before nf-core/eager. It refuses, or requires explicit override for, any sample whose libraries mix processing states, such as a mapped-only export alongside a fresh raw download. It uses FracMinHash containment to detect subset relationships, and READ/KIN/NGSCheckMate-style identity checks to confirm the libraries come from the same individual.
+2. **Attribution layer.** Separates submitter-side processing from archive-side transformation (ENA generated FASTQ from a submitted BAM; NCBI SRA Lite). To be encoded in PROV-O terms: `wasAttributedTo` submitter vs archive, `wasDerivedFrom` the submitted object.
+3. **Pre-eager guard.** Run before nf-core/eager. It refuses, or requires explicit override for, any sample whose libraries mix processing states, such as a mapped-only export alongside a fresh raw download. FracMinHash containment would detect subset relationships, and READ/KIN/NGSCheckMate-style checks would confirm that the libraries come from the same individual.
 
-A fourth piece belongs to GAIA: **FAIR and provenance tags**. Rawness verdicts become machine-actionable FAIR R1.2 provenance tags in GAIA, packed into Workflow Run RO-Crate. They also enter as an extra dimension of the FAIR score, explicitly *content-verified* rather than metadata-asserted. The LLM layer drafts the human-readable justification and proposes fixes to metadata, but it never overrides the deterministic content verdict.
+A fourth piece belongs to GAIA: **FAIR and provenance tags**. Rawness verdicts become machine-actionable FAIR R1.2 provenance tags, packed into Workflow Run RO-Crate. They would also enter the FAIR score as an extra dimension, explicitly *content-verified* rather than metadata-asserted. LLMs help only with descriptive metadata and never override a content verdict.
+
+State on 24 Dec 2026 (component numbers refer to the [implementation map](IMPLEMENTATION_MAP.md)):
+
+| Part | Implemented | Not yet |
+|---|---|---|
+| Classifier | Levels R0–R4 and 20 tags, from read lengths, adapters, qualities, read names, duplicates, order and damage | k-mer containment; reading `@PG` lines of submitted BAMs (C20) |
+| Attribution | Submitter vs archive, as tags | PROV-O / RO-Crate export (C16) |
+| Guard | Rules G1–G8, stops nf-core/eager; individuals matched by name (Linker, C21) | FracMinHash containment (C14); identity from genotypes (C17) |
+| FAIR and provenance tags | Tags, change log and review list in GAIA; labels compared with the reads (Consistency Auditor, C22) | Dimension in the FAIR score (C13) |
 
 ### 3.3 Validation reviewers will expect
 
@@ -238,6 +249,8 @@ A fourth piece belongs to GAIA: **FAIR and provenance tags**. Rawness verdicts b
 
 ### 3.4 Making it a community contribution
 
+None of these proposals has been submitted yet.
+
 - **nf-core.** Submit the auditor as an nf-core *module* (one process, container, `meta.yml`, nf-test), plus a small *subworkflow*, for example `fastq_rawness_guard`, that nf-core/eager and nf-core/fetchngs can call. Propose the guard to nf-core/eager as an optional pre-processing check (open a GitHub issue or RFC, and discuss on the nf-core Slack channel #eager).
 - **Poseidon / Minotaur.** Propose to the Poseidon team that Minotaur recipes run the auditor before eager, and that the verdict be recorded in the package's sequencing-source file (SSF) or the `.janno` context data. The PMA would then carry content-verified raw-data status.
 - **SPAAM / AncientMetagenomeDir.** Propose a library-level column such as `archive_data_state` (raw / processed:<labels> / unknown) with controlled values, validated by AMDirT. This follows the AMDirT precedent of reporting upload errors.
@@ -249,7 +262,7 @@ A fourth piece belongs to GAIA: **FAIR and provenance tags**. Rawness verdicts b
 
 ## 4. Note on GAIA integration (positioning)
 
-GAIA's hybrid design (rules + LLM + ontology + FAIR score) fits the current direction of LLM metadata curation: grounded, template- or schema-constrained, with experts in the loop (SPIRES; Sundaram 2024/2026; Riquelme-García 2025). It adds something those systems lack: **deterministic, content-derived evidence** that the LLM layer must respect. That evidence also covers the gap F-UJI-style evaluators acknowledge, namely that automated FAIR checks only test the "surface". The defensible framing is "content-verified provenance as a FAIR reusability signal". Present the LLM components as explanation and normalisation aids, not as the source of the verdicts.
+GAIA's hybrid design (rules + LLM + ontology + FAIR score) fits the current direction of LLM metadata curation: grounded, template- or schema-constrained, with experts in the loop (SPIRES; Sundaram 2024/2026; Riquelme-García 2025). It adds something those systems lack: **deterministic, content-derived evidence**. In `gaia curate`, metadata and reads share one table, one change log and one review list. That evidence also covers the gap F-UJI-style evaluators acknowledge, namely that automated FAIR checks only test the "surface". The defensible framing is "content-verified provenance as a FAIR reusability signal". Present the LLM components as normalisation and ontology-mapping aids, not as the source of the verdicts.
 
 ---
 
@@ -260,16 +273,15 @@ GAIA's hybrid design (rules + LLM + ontology + FAIR score) fits the current dire
 
 ## 6. Items not verified
 
-- **Poseidon final version and DOI.** The eLife reviewed-preprint page (RP98317) and bioRxiv DOI 10.1101/2024.04.12.589180 were seen in web results. I could not confirm a final eLife Version of Record, its DOI (10.7554/eLife.98317 is likely but unconfirmed), or the full author list. It is not in PubMed under the searches tried.
+- **Poseidon final version and DOI.** The eLife reviewed-preprint page (RP98317) and bioRxiv DOI 10.1101/2024.04.12.589180 were seen in web results. I could not confirm a final eLife Version of Record, its DOI (10.7554/eLife.98317 is likely but unconfirmed), or the full author list. It is not in PubMed under the searches tried (repeated on 24 Dec 2026).
 - **Minotaur.** I found no standalone paper. It is documented only in the Poseidon preprint and the GitHub repositories (poseidon-framework/minotaur-recipes, minotaur-archive, poseidon-eager). Cite as software.
 - **MInAS.** I confirmed only the GSC project page and Zenodo schema releases (v0.6.2 to v0.9.1, still labelled draft). I found no peer-reviewed publication or DOI for a paper. Zenodo DOIs were not individually confirmed.
 - **FastQC.** No journal article exists. Cite as software (Andrews S., Babraham Bioinformatics); not verified here.
 - **sourmash JOSS papers** (Brown & Irber 2016; sourmash v4, 2024): not verified. Only the F1000Research 2019 paper was checked in PubMed.
 - **F-UJI software DOI (Zenodo):** not verified individually. Only the *Patterns* 2021 paper was checked in PubMed.
-- **RO-Crate (*Data Science* 2022), Hera et al. 2023 (*Genome Res*), Irber et al. 2022 (bioRxiv), and the Orlando 2021 primer:** DOIs seen in web results only, not in PubMed metadata.
+- **RO-Crate (*Data Science* 2022), Irber et al. 2022 (bioRxiv), and the Orlando 2021 primer:** DOIs seen in web results only, not in PubMed metadata.
 - **SRA Lite:** documented only in NCBI web pages and blog posts. I found no peer-reviewed paper describing it.
 - **ENA BAM→FASTQ:** confirmed only in ENA documentation and in Bergström 2024. I did not confirm the exact ENA Portal API field name (`submitted_ftp`) or how ENA currently handles unmapped reads in generated FASTQ.
-- **The "2025 AJHG raw-data deposition recommendations":** the AJHG 2025 paper I found is Souilmi et al., a reporting and reproducibility standard. I found no separate 2025 AJHG statement about raw-data deposition. The core raw-deposition recommendations are in Bergström 2024 (*Sci Data*).
+- **Raw-data deposition in *AJHG* 2025:** Souilmi et al. is a reporting and reproducibility standard. I found no separate *AJHG* statement about depositing raw data; the core recommendations are in Bergström 2024 (*Sci Data*).
 - **"SPAAM community resources" beyond AncientMetagenomeDir/AMDirT** (for example the SPAAM "Introduction to Ancient Metagenomics" textbook and community guidelines): not verified.
-- **Langille et al. 2018 (*Microbiome*, "Available upon request: not good enough…")** and **Danecek et al. 2021 (SAMtools/BCFtools, *GigaScience*):** the citation lookup did not return a PMID, so both are left out of the table.
 - **Hutton et al. 2026 (arXiv) and Sundaram et al. 2024 (*AMIA*):** PMIDs confirmed, but the PubMed records carry no DOI.

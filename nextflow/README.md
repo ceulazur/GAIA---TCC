@@ -1,5 +1,7 @@
 # GAIA rawness guard for nf-core/eager (Nextflow DSL2)
 
+To curate metadata and reads together and get an eager sheet from public run accessions, use `gaia curate` (see the [main README](../README.md)). Its sheet can be passed to the launcher below. This pipeline checks a sheet or FASTQ files you already have.
+
 Pre-eager check that stops nf-core/eager 2.x from merging **mapped/processed exports** (R3/R4
 FASTQ dumped from a BAM, deduplicated or MAPQ-filtered reads, BAM inputs) with **raw reads**
 (R0-R2) under one `Sample_Name`. Mixing them silently invalidates endogenous %, complexity
@@ -62,6 +64,19 @@ uses `Sample_Name` = individual (text before `__`), `Library_ID` = run accession
 and pairs `_1`/`_2` mates. Check `UDG_Treatment`, `Colour_Chemistry` and `Organism` before
 running eager.
 
+## Guard rules
+
+| rule | when | result |
+|---|---|---|
+| G1 `MIXED_RAW_AND_EXPORT` | a sample has both raw reads and an export | STOP |
+| G2 `EXPORT_ONLY` | a sample has only exports | STOP (warning with `--allow_exports`) |
+| G3 `BLOCKED_INPUT` | SRA Lite qualities, PMD-selected reads or a duplicate upload | STOP |
+| G4 `UNAUDITED_INPUT` | a file has no call | warning; STOP beside raw reads or an export, or with `--strict` |
+| G5 `UNDETERMINED_INPUT` | a file could not be classified (`R?`, `R1?`, NA) | as G4 |
+| G6 `DUPLICATE_RUN` | the same run or file is in two rows | STOP |
+| G7 `MIXED_RAW_LEVELS` | untrimmed (R0) and trimmed (R1/R2) reads in one sample | warning |
+| G8 `SPLIT_INDIVIDUAL` | one individual under several `Sample_Name`s, one of them an export | warning |
+
 ## Outputs (`--outdir`)
 
 | file | content |
@@ -113,15 +128,22 @@ Notes
 - Reads are symlinked into task directories (never `stageInMode 'copy'`); only the head of each
   file is read, so 20+ GB FASTQs cost seconds. BAM inputs need `samtools`.
 - Without `--bwa_index`, trimmed reads without adapters or instrument tile order are called `R?`
-  (undetermined, G5: error beside raw reads or an export, or with `--strict`, otherwise a warning). Mapped exports in arbitrary order are only
-  detectable with `--bwa_index` or from prior calls.
+  (undetermined, G5). Mapped exports in arbitrary order are only detectable with `--bwa_index` or from prior calls.
 - **A file that cannot be classified stops any sample that also has raw reads or a known export** (G4/G5, even with
-  `--allow_exports`), since the merge may mix the two (seen with Lindo 2016 individual 300). To resolve it give `--bwa_index` or `--prior`, or move the file
-  to its own `Sample_Name`.
+  `--allow_exports`), since the merge may mix the two (seen with Lindo 2016
+  individual 300). To resolve it, give `--bwa_index` or `--prior`, or move the file to its own `Sample_Name`.
 - An ENA/SRA outage does not fail the run; affected files are simply read.
 - A BAM column in the eager TSV is always treated as an export (eager skips mapping for it), so a
   BAM and raw FASTQ under one `Sample_Name` STOP with G1 even with `--allow_exports`.
 - `GAIA_RAWNESS_GUARD` has `errorStrategy 'terminate'` and `maxRetries 0` both in the module and
   in `nextflow.config` (`withName`), so global retry settings do not re-run a STOP.
+- The labels in the sheet (UDG, layout) are not compared with the reads here; run
+  `gaia-rawness check --eager-tsv` for that.
 - The PASS/STOP banner is printed from the entry workflow's `onComplete:` section (the strict
   syntax form of `workflow.onComplete`).
+
+## Tested with
+
+Nextflow 26.04.7 for the guard, and nf-core/eager 2.5.3 with the `docker` profile in Nextflow 22.10.6. Eager was run on
+the first 20,000 reads of each library, not on complete files
+([details](../experiments/joint_2026-12/README.md)). The `conda` profile has not been tested.

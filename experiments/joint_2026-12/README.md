@@ -19,6 +19,7 @@
 - **Second pass.** ENA refused about one connection in three that day. After six tries each, 4 of the 31 Volga-Oka runs were still unread; they went to review as undecided. Repeating the command with `--prior` and `--details` read only those 4.
 - **Campeche.** The submitted BAMs hold only aligned reads according to SRA, so no FASTQ was opened. No conflict is reported because most labels cannot be tested without reads.
 - **Ontology.** `bone_petrous` stayed unmapped: the model returned a mistyped identifier and the check against the candidate list refused it. `petrous (cochlea)` became *cochlea* in 15 rows, which is debatable; like every value from the model, it is in `review.tsv`.
+- **Reports in this folder.** In `volgaoka_first_pass_report.md` the review count (35) does not include the 15 values chosen by the model: sending those to review was added before the second pass (46 = 31 links + 15 values). Campeche gives the same counts with the final code.
 - **Count-only mode.** With both packages in one table and `--aggregate-only PRJEB50901`, none of 67 Campeche identifiers occurs in any output file.
 
 ## nf-core/eager 2.5.3
