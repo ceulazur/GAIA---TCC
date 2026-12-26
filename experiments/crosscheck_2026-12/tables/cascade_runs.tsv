@@ -1,0 +1,105 @@
+set	name	variant	truth	head_v1	full_v1	head	full
+public runs	ERR10129157	as deposited	raw			R0	R0
+public runs	ERR1162627	as deposited	raw			R0	R0
+public runs	ERR1162637	as deposited	raw			R0	R0
+public runs	ERR14126741	as deposited	raw			R0	R0
+public runs	ERR14126748	as deposited	raw			R0	R0
+public runs	ERR1524165	as deposited	raw			R0	R0
+public runs	ERR1937832	as deposited	raw			R0	R0
+public runs	ERR4017942	as deposited	raw			R0	R0
+public runs	ERR4017943	as deposited	raw			R0	R0
+public runs	ERR4017944	as deposited	raw			R0	R0
+public runs	ERR4017945	as deposited	raw			R0	R0
+public runs	ERR4017946	as deposited	raw			R0	R0
+public runs	ERR4017947	as deposited	raw			R0	R0
+public runs	ERR4173990	as deposited	raw			R2	R2
+public runs	PRJEB6516	as deposited	raw			R0	R0
+public runs	PRJEB6516	as deposited	raw			R0	R0
+public runs	PRJEB6516	as deposited	raw			R0	R0
+public runs	PRJEB6516	as deposited	raw			R0	R0
+public runs	PRJEB6516	as deposited	raw			R0	R0
+public runs	PRJEB6516	as deposited	raw			R0	R0
+public runs	PRJEB6516	as deposited	raw			R0	R0
+public runs	PRJEB6516	as deposited	raw			R0	R0
+public runs	PRJEB6516	as deposited	raw			R0	R0
+public runs	PRJEB6516	as deposited	raw			R0	R0
+public runs	PRJEB6516	as deposited	raw			R0	R0
+public runs	PRJEB6516	as deposited	raw			R0	R0
+public runs	ERR6510632	as deposited	raw			R0	R0
+public runs	ERR6510642	as deposited	raw			R0	R0
+public runs	SRR1039559	as deposited	raw			R0	R0
+public runs	SRR2534132	as deposited	raw			R0	R0
+known origin	AFR_Mota	dedup	export	R4	R4	R4	R4
+known origin	AFR_Mota	kept	raw	R0	R0	R0	R0
+known origin	AFR_Mota	shuffled	export	R3	R4	R3	R4
+known origin	AFR_Mota	sorted	export	R3	R4	R3	R4
+known origin	AFR_NAII	dedup	export	R4	R4	R4	R4
+known origin	AFR_NAII	kept	raw	R2	R2	R2	R2
+known origin	AFR_NAII	shuffled	export	R2	R2	R2?	R2?
+known origin	AFR_NAII	sorted	export	R3	R3	R3	R3
+known origin	AMR_Anzick1	dedup	export	R4	R4	R4	R4
+known origin	AMR_Anzick1	kept	raw	R2	R2	R2	R2
+known origin	AMR_Anzick1	shuffled	export	R2	R2	R2?	R2?
+known origin	AMR_Anzick1	sorted	export	R3	R3	R3	R3
+known origin	EAS_AKG3420	dedup	export	R4	R4	R4	R4
+known origin	EAS_AKG3420	kept	raw	R2	R2	R2	R2
+known origin	EAS_AKG3420	shuffled	export	R3	R4	R3	R4
+known origin	EAS_AKG3420	sorted	export	R3	R3	R3	R3
+known origin	EAS_AMY001	dedup	export	R4	R4	R4	R4
+known origin	EAS_AMY001	kept	raw	R2	R2	R2	R2
+known origin	EAS_AMY001	shuffled	export	R3	R4	R3	R4
+known origin	EAS_AMY001	sorted	export	R3	R3	R3	R3
+known origin	EAS_JpKo2	dedup	export	R4	R4	R4	R4
+known origin	EAS_JpKo2	kept	raw	R0	R0	R0	R0
+known origin	EAS_JpKo2	shuffled	export	R1	R1	R1?	R1?
+known origin	EAS_JpKo2	sorted	export	R3	R4	R3	R4
+known origin	EAS_JpOd181	dedup	export	R4	R4	R4	R4
+known origin	EAS_JpOd181	kept	raw	R0	R0	R0	R0
+known origin	EAS_JpOd181	shuffled	export	R2	R2	R2?	R2?
+known origin	EAS_JpOd181	sorted	export	R3	R3	R3	R3
+known origin	EAS_MKT008	dedup	export	R4	R4	R4	R4
+known origin	EAS_MKT008	kept	raw	R2	R2	R2	R2
+known origin	EAS_MKT008	shuffled	export	R3	R4	R3	R4
+known origin	EAS_MKT008	sorted	export	R3	R3	R3	R3
+known origin	EUR_BA64	dedup	export	R4	R4	R4	R4
+known origin	EUR_BA64	kept	raw	R0	R0	R0	R0
+known origin	EUR_BA64	shuffled	export	R3	R4	R3	R4
+known origin	EUR_BA64	sorted	export	R3	R3	R3	R3
+known origin	EUR_LugarCanto42	dedup	export	R4	R4	R4	R4
+known origin	EUR_LugarCanto42	kept	raw	R0	R0	R0	R0
+known origin	EUR_LugarCanto42	shuffled	export	R3	R2	R3	R2?
+known origin	EUR_LugarCanto42	sorted	export	R3	R4	R3	R4
+known origin	EUR_PEI2	dedup	export	R4	R4	R4	R4
+known origin	EUR_PEI2	kept	raw	R2	R2	R2	R2
+known origin	EUR_PEI2	shuffled	export	R3	R4	R3	R4
+known origin	EUR_PEI2	sorted	export	R3	R3	R3	R3
+known origin	EUR_RM127	dedup	export	R4	R4	R4	R4
+known origin	EUR_RM127	kept	raw	R2	R2	R2	R2
+known origin	EUR_RM127	shuffled	export	R3	R4	R3	R4
+known origin	EUR_RM127	sorted	export	R3	R3	R3	R3
+other individuals	Brazil12	shuffled	export	R2		R2?	
+other individuals	Brazil2	shuffled	export	R2		R2?	
+other individuals	Enoque65	shuffled	export	R2		R2?	
+other individuals	Lindo125	shuffled	export	R2		R2?	
+other individuals	Lindo158	shuffled	export	R3		R3	
+other individuals	Lindo163	shuffled	export	R2		R2?	
+other individuals	Lindo167	shuffled	export	R2		R2?	
+other individuals	Lindo168	shuffled	export	R3		R3	
+other individuals	Lindo181	shuffled	export	R3		R3	
+other individuals	Lindo300	shuffled	export	R3		R3	
+other individuals	Lindo302	shuffled	export	R3		R3	
+other individuals	Lindo311	shuffled	export	R3		R3	
+other individuals	Lindo318	shuffled	export	R2		R2?	
+other individuals	Lindo322	shuffled	export	R3		R3	
+other individuals	Lindo357	shuffled	export	R3		R3	
+other individuals	Lindo365	shuffled	export	R3		R3	
+other individuals	Lindo386	shuffled	export	R1		R1?	
+other individuals	Lindo406	shuffled	export	R3		R3	
+other individuals	Lindo412	shuffled	export	R3		R3	
+other individuals	Lindo413	shuffled	export	R3		R3	
+other individuals	Lindo443	shuffled	export	R3		R3	
+other individuals	Lindo468	shuffled	export	R3		R3	
+other individuals	Lindo470	shuffled	export	R3		R3	
+other individuals	Lindo507	shuffled	export	R3		R3	
+other individuals	Lindo525	shuffled	export	R3		R3	
+other individuals	Lindo532	shuffled	export	R3		R3	

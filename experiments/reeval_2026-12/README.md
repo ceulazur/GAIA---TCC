@@ -13,7 +13,7 @@ The results are in `tables/` and `figures/`.
 
 B0 = rules only, B1 = one LLM, B2 = hybrid GAIA, A1–A3 = B2 without the Curator, the LLM normaliser or the LLM ontology step, P2 = B2 with an improved ontology agent.
 
-**Since then,** P2's ontology agent has become GAIA's default, so today's `B2` is P2; the B2 of these tables is now `B2O`. The Curator agent and condition A1 no longer exist. `code/replay.py` confirms that the current code reproduces all 66 stored runs.
+**Since then,** P2's ontology agent has become GAIA's default, so today's `B2` is P2; the B2 of these tables is now `B2O`. The Curator agent and condition A1 no longer exist. `code/replay.py` confirms that the current code reproduces all 66 stored runs. A second language model and external tissue-mapping baselines are in [`crosscheck_2026-12`](../crosscheck_2026-12/README.md).
 
 ## Contents
 

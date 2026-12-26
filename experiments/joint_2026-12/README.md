@@ -31,7 +31,7 @@ Launched with `scripts/run_eager_guarded.sh`: the guard ran first, then eager wi
 | Earlier audit, R0 and R1 rows of `minotaur83_eager_input.tsv` | 17 of 18 | guard PASS, eager completed in 9 min (`eager17_results.tsv`) |
 | Written by `gaia curate` (Volga-Oka) | 3 of 31 | guard PASS, eager completed in 5 min |
 
-**These are not full runs.** Each library was cut to its first 20,000 reads, because the complete files are hundreds of GB. This shows that the sheets are accepted and every default step finishes; the endogenous, duplication and damage figures are rough and must not be reported as results. `preseq` was skipped, since it cannot fit so few reads.
+**These are not full runs** (three complete files were run later: [`crosscheck_2026-12`](../crosscheck_2026-12/README.md#4-complete-files)). Each library was cut to its first 20,000 reads, because the complete files are hundreds of GB. This shows that the sheets are accepted and every default step finishes; the endogenous, duplication and damage figures are rough and must not be reported as results. `preseq` was skipped, since it cannot fit so few reads.
 
 The 18th library, SRR12854174 (NE5), could not be read: its ENA path is now a folder instead of a file.
 
