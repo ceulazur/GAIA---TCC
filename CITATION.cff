@@ -1,19 +1,46 @@
 cff-version: 1.2.0
-message: "If you use GAIA, please cite it as below."
-title: "GAIA: a multi-agent system for the curation of ancient DNA metadata"
+
+message: "If you use this software, please cite it using the following metadata."
+
+title: "GAIA: Um Sistema Multiagente Utilizando Princípios FAIR para a Curadoria de Metadados de DNA Antigo"
+
 type: software
-version: 0.2.0
+
 authors:
-  - given-names: Jhordanna
-    family-names: "Gonçalves de Oliveira"
+  - family-names: "Oliveira"
+    given-names: "Jhordanna Gonçalves de"
+    affiliation: "Universidade Federal do Ceará"
+
+version: "0.2.0"
+
 repository-code: "https://github.com/ceulazur/GAIA---TCC"
-abstract: >-
-  GAIA curates ancient DNA metadata with rules and a language model, records every change, and checks
-  the labels against the sequencing reads. Its rawness auditor tags each FASTQ file as raw or exported
-  from a mapped BAM, and stops nf-core/eager when the two are mixed for one individual.
+
+abstract: >
+  Hybrid multi-agent system for the curation, normalisation and
+  ontology mapping of ancient human DNA metadata, guided by the
+  FAIR principles. It records every change, compares the labels with
+  the sequencing reads, and stops nf-core/eager when raw reads and
+  exports of mapped reads would be mixed for one individual.
+
 keywords:
-  - ancient DNA
-  - metadata curation
-  - FAIR
-  - data provenance
-  - Uberon
+  - Ancient DNA
+  - Metadata Curation
+  - Multi-Agent Systems
+  - FAIR Principles
+  - Bioinformatics
+  - Ontologies
+  - Large Language Models
+  - Data Quality
+  - Data Provenance
+  - Archaeogenomics
+
+references:
+  - type: software
+    title: "GAIA: Um Sistema Multiagente Utilizando Princípios FAIR para a Curadoria de Metadados de DNA Antigo"
+    authors:
+      - family-names: "Oliveira"
+        given-names: "Jhordanna Gonçalves de"
+        affiliation: "Universidade Federal do Ceará"
+    version: "0.1.1-tcc"
+    url: "https://github.com/ceulazur/GAIA---TCC/tree/v0.1.1-tcc"
+    notes: "Version evaluated in the undergraduate thesis."

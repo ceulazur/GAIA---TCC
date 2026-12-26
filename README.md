@@ -2,6 +2,10 @@
 
 > A hybrid multi-agent system that curates and standardises ancient DNA metadata, guided by the FAIR principles.
 
+[Read audit](docs/rawness/IMPLEMENTATION_MAP.md) · [nf-core/eager check](nextflow/README.md) · [Experiments](#experimental-evaluation) · [Changelog](CHANGELOG.md) · [Citation](CITATION.cff)
+
+Thesis documents, in Portuguese: [architecture](docs/arquitetura.md) · [methodology](docs/metodologia.md) · [reproduction guide](docs/reprodutibilidade.md) · [data](data/README.md)
+
 ## About
 
 GAIA helps researchers curate ancient DNA (aDNA) metadata. It combines deterministic rules, large language models (LLMs) and domain ontologies.
@@ -64,7 +68,7 @@ The earlier Curator agent only ran deterministic checks. They are now rules (`ga
 | `scripts/` | Command-line scripts for curation, diagnosis and experiments. |
 | `nextflow/` | Check that runs before nf-core/eager. |
 | `experiments/` | Benchmarks and their results. |
-| `docs/` | Technical documentation. |
+| `docs/` | Technical documentation; the documents and diagrams of the thesis are in Portuguese. |
 | `tests/` | Automated tests and reference data. |
 | `data/` | Demo data; `raw/` and `processed/` are for your own files. |
 | `results/`, `cache/` | Created locally: outputs and cached LLM answers. |
@@ -177,6 +181,17 @@ Add `--full` to `tag` to read whole files. `gaia-rawness header` classifies a BA
 
 `guard` exits with code 2 when the sheet must not be run. The full list of commands is in the [implementation map](docs/rawness/IMPLEMENTATION_MAP.md).
 
+### Try it without a model or external data
+
+```bash
+python scripts/make_demo_data.py
+python scripts/make_lama.py --gold data/demo/gold.tsv --out-dir data/demo --seed 42
+python scripts/run_experiment.py --condition B0 --input data/demo/lama_medio.tsv --gold data/demo/gold.tsv \
+    --errors data/demo/lama_medio_erros.tsv --obo data/demo/demo.obo --split test --license=
+```
+
+The demo records and ontology identifiers are fictitious; do not use the results as evidence.
+
 ### Schema recognition and diagnosis
 
 ```bash
@@ -213,6 +228,16 @@ Condition `A1` (no Curator) was dropped together with the Curator agent.
 | [`joint_2026-12`](experiments/joint_2026-12/README.md) | Does the whole pipeline work, up to nf-core/eager? |
 | [`crosscheck_2026-12`](experiments/crosscheck_2026-12/README.md) | Do the results hold with another model, external baselines, files of known origin and complete files? |
 
+### Thesis version
+
+The thesis evaluated tag `v0.1.1-tcc` (commit `6952991`), with 50 reference records (34 for testing) and Gemini. The [architecture](docs/arquitetura.md), [methodology](docs/metodologia.md) and [reproduction guide](docs/reprodutibilidade.md) describe that version, which still had the Curator agent and condition `A1`. To follow them, check it out first:
+
+```bash
+git checkout v0.1.1-tcc
+```
+
+[`requirements-lock.txt`](requirements-lock.txt) lists the exact package versions used, on Windows with Python 3.12. The real reference tables are not in this repository; [`data/README.md`](data/README.md) says where each source comes from.
+
 ### Data sources
 
 - [Allen Ancient DNA Resource (AADR)](https://doi.org/10.7910/DVN/FFIDCW)
@@ -227,9 +252,12 @@ Condition `A1` (no Curator) was dropped together with the Curator agent.
 
 ## Scope and limitations
 
-- GAIA curates metadata. It reads the sequences only to identify how they were processed. It does not do genomic processing (full alignment, genotyping) or laboratory validation.
+- GAIA curates metadata. It reads the sequences only to identify how they were processed. It does not do genomic processing (full alignment, genotyping), radiocarbon calibration or laboratory validation.
 - It does not replace experts. Ambiguous mappings and inconsistencies that depend on scientific context need human review.
 - The FAIR indicators are for assessment and do not certify FAIR compliance.
+- The thesis evaluation is preliminary. Its reference table was not fully validated by independent experts, and the test records were inspected while the system was being refined.
+- A valid Uberon identifier does not guarantee that the term means the same as the original text.
+- The web interface is a prototype and has not been tested with users.
 - nf-core/eager has been run behind GAIA on complete files for only three single-end runs of one study. The other 20 libraries were cut to their first 20,000 reads.
 
 ## Citation and licence
