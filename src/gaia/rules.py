@@ -318,6 +318,44 @@ def is_swapped(lat_raw, lon_raw) -> bool:
     )
 
 
+DATE_FIELDS = (
+    "Date_BC_AD_Start",
+    "Date_BC_AD_Median",
+    "Date_BC_AD_Stop",
+)
+
+
+def is_interval_inconsistent(row) -> bool:
+    """Início, mediana e fim fora de ordem (só com os três em anos inteiros)."""
+
+    try:
+        start, median, stop = (int(str(row[f])) for f in DATE_FIELDS)
+    except (KeyError, TypeError, ValueError):
+        return False
+
+    return not start <= median <= stop
+
+
+def row_holds(row, blocked=()) -> dict:
+    """Campos que não podem ser alterados neste registro: {campo: (regra, motivo)}.
+
+    Verificações entre campos. Só retêm o valor original para revisão;
+    nunca trocam coordenadas nem reordenam datas.
+    """
+
+    holds = {}
+
+    if is_swapped(row.get("Latitude"), row.get("Longitude")):
+        why = "Possível inversão de coordenadas; revisão humana necessária."
+        holds.update({f: ("POSSIBLE_SWAP", why) for f in ("Latitude", "Longitude")})
+
+    if not set(DATE_FIELDS) & set(blocked) and is_interval_inconsistent(row):
+        why = "Início, mediana e fim fora de ordem; revisão humana necessária."
+        holds.update({f: ("DATE_INTERVAL", why) for f in DATE_FIELDS})
+
+    return holds
+
+
 # ============================================================
 # 4. NORMALIZAÇÃO POR TIPO DE CAMPO
 # ============================================================

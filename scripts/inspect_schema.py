@@ -1,5 +1,5 @@
 
-"""Inspeção e reconhecimento de esquemas de metadados."""
+"""Inspects a metadata file and recognises its columns."""
 
 import _bootstrap
 
@@ -43,12 +43,12 @@ def main():
 
     load_dotenv()
 
-    print("Iniciando reconhecimento de esquema...")
+    print("Recognising the columns...")
 
     # 1. Argumentos de execução.
 
     parser = argparse.ArgumentParser(
-        description="Reconhecimento de esquemas pelo GAIA."
+        description="Column recognition by GAIA."
     )
 
     parser.add_argument(
@@ -141,7 +141,7 @@ def main():
 
     # 9. Exibição das correspondências.
 
-    print("\n=== MAPEAMENTO DE ESQUEMA ===")
+    print("\n=== COLUMN MAPPING ===")
 
     for match in matches:
 
@@ -188,7 +188,7 @@ def main():
 
     # 11. Resumo dos diagnósticos.
 
-    print("\n=== DIAGNÓSTICO DE CONFLITOS ===")
+    print("\n=== CONFLICTS ===")
 
     for conflict in conflicts:
 
@@ -197,15 +197,15 @@ def main():
             f"{conflict['source_b']}"
         )
 
-        print("Conceito:", conflict["target"])
+        print("Concept:", conflict["target"])
         print("Status:", conflict["status"])
-        print("Iguais:", conflict["equal"])
-        print("Equivalentes:", conflict["equivalent"])
-        print("Diferentes:", conflict["different"])
-        print("Apenas A:", conflict["only_a"])
-        print("Apenas B:", conflict["only_b"])
-        print("Ambos ausentes:", conflict["both_missing"])
-        print("Concordância (%):", conflict["agreement_pct"])
+        print("Equal:", conflict["equal"])
+        print("Equivalent:", conflict["equivalent"])
+        print("Different:", conflict["different"])
+        print("Only A:", conflict["only_a"])
+        print("Only B:", conflict["only_b"])
+        print("Both missing:", conflict["both_missing"])
+        print("Agreement (%):", conflict["agreement_pct"])
 
     # 12. Métricas da execução.
 
@@ -234,19 +234,19 @@ def main():
         summary_output
     )
 
-    print("\n=== RESUMO ===")
+    print("\n=== SUMMARY ===")
 
-    print("Registros:", len(df))
-    print("Colunas originais:", len(df.columns))
-    print("Colunas resultantes:", len(mapped.columns))
-    print("Pares investigados:", len(conflicts))
-    print("Conflitos pendentes:", counts["CONFLICT"])
-    print("Colunas redundantes:", counts["REDUNDANT"])
-    print("Colunas reconhecidas:", counts["MATCHED"])
-    print("Revisão necessária:", counts["REVIEW_REQUIRED"])
-    print("Não mapeadas:", counts["UNMAPPED"])
-    print("Dados originais preservados: SIM")
-    print(f"Tempo de processamento: {elapsed:.2f} s")
+    print("Records:", len(df))
+    print("Original columns:", len(df.columns))
+    print("Resulting columns:", len(mapped.columns))
+    print("Pairs examined:", len(conflicts))
+    print("Open conflicts:", counts["CONFLICT"])
+    print("Redundant columns:", counts["REDUNDANT"])
+    print("Recognised columns:", counts["MATCHED"])
+    print("Need review:", counts["REVIEW_REQUIRED"])
+    print("Not mapped:", counts["UNMAPPED"])
+    print("Original data preserved: YES")
+    print(f"Processing time: {elapsed:.2f} s")
 
     # 13. Geração automática de gráficos.
 
@@ -260,11 +260,11 @@ def main():
         figures_dir
     )
 
-    print("\nMapeamento salvo em:", output)
-    print("Metadados salvos em:", output.with_suffix(".tsv"))
-    print("Diagnósticos salvos em:", conflict_output)
-    print("Resumo salvo em:", summary_output)
-    print("Gráficos salvos em:", figures_dir)
+    print("\nMapping written to:", output)
+    print("Metadata written to:", output.with_suffix(".tsv"))
+    print("Diagnostics written to:", conflict_output)
+    print("Summary written to:", summary_output)
+    print("Figures written to:", figures_dir)
 
 
 if __name__ == "__main__":

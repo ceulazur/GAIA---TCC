@@ -6,8 +6,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "gaia"
-version = "0.1.0"
-description = "GAIA: Sistema multiagente para curadoria de metadados de DNA antigo"
+version = "0.2.0"
+description = "GAIA: multi-agent system for the curation of ancient DNA metadata"
 requires-python = ">=3.10"
 
 dependencies = [
@@ -34,9 +34,15 @@ dev = [
 ]
 
 
+[project.scripts]
+gaia = "gaia.cli:main"
+gaia-rawness = "gaia.rawness.cli:main"
+
+
 [tool.setuptools.packages.find]
 where = ["src"]
 
 
 [tool.setuptools.package-data]
 gaia = ["data/*.csv"]
+"gaia.rawness" = ["config/*.json", "native/*.c"]

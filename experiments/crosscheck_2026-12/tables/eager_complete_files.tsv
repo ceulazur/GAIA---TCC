@@ -1,0 +1,4 @@
+run_accession	individual	level	seq_type	udg_in_sheet	reads	reads_after_trimming	mapped_reads	endogenous_pct	duplication	reads_after_dedup	mean_length	ct_5p1	ga_3p1
+SRR5031475	125	R2	SE	none	10629986	10370330	1368808	13.2	0.477054	715813	75.1598	0.0058	0.0278
+SRR5031484	311	R2	SE	none	11603789	11468897	9420394	82.14	0.702011	2807175	79.225	0.0086	0.0457
+SRR5031478	386	R2	SE	none	11914722	11687919	1263677	10.81	0.705807	371765	78.1451	0.0115	0.0337

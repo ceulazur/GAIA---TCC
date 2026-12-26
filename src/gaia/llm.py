@@ -3,6 +3,7 @@
 Backends:
     gemini: API remota.
     ollama: modelo local.
+    llamacpp: modelo local servido por ``llama-server`` (llama.cpp).
     mock: testes automatizados.
 """
 
@@ -75,6 +76,14 @@ class LLM:
             else min_interval
         )
 
+        # Um modelo local em CPU pode levar minutos por lote.
+        self.timeout = float(
+            os.environ.get(
+                "LLM_TIMEOUT_S",
+                "180" if self.backend == "gemini" else "1800",
+            )
+        )
+
         self.mock_fn = mock_fn
 
         self.batch_size = int(
@@ -107,6 +116,14 @@ class LLM:
 
             self.model = os.environ.get(
                 "OLLAMA_MODEL",
+                "",
+            )
+
+        elif self.backend == "llamacpp":
+
+            # Entra na chave do cache: troque-o junto com o modelo servido.
+            self.model = os.environ.get(
+                "LLAMACPP_MODEL",
                 "",
             )
 
@@ -229,6 +246,10 @@ class LLM:
 
             return self._ollama(prompt, system)
 
+        if self.backend == "llamacpp":
+
+            return self._llamacpp(prompt, system)
+
         raise LLMError(
             f"Backend desconhecido: {self.backend}"
         )
@@ -253,7 +274,7 @@ class LLM:
                     url,
                     headers=headers,
                     json=body,
-                    timeout=180,
+                    timeout=self.timeout,
                 )
 
                 status = str(r.status_code)
@@ -464,3 +485,43 @@ class LLM:
         )
 
         return text, tokens
+
+    # ========================================================
+    # Backend llama.cpp (llama-server)
+    # ========================================================
+
+    def _llamacpp(self, prompt, system):
+
+        if not self.model:
+
+            raise LLMError(
+                "Defina LLAMACPP_MODEL no arquivo .env"
+            )
+
+        host = os.environ.get(
+            "LLAMACPP_HOST",
+            "http://127.0.0.1:8080",
+        )
+
+        msgs = [{"role": "system", "content": system}] if system else []
+        msgs.append({"role": "user", "content": prompt})
+
+        data = self._post(
+            f"{host}/v1/chat/completions",
+            {"Content-Type": "application/json"},
+            {
+                "model": self.model,
+                "messages": msgs,
+                "stream": False,
+                "temperature": 0,
+                "seed": 42,
+                "max_tokens": 4096,
+                "response_format": {"type": "json_object"},
+                "chat_template_kwargs": {"enable_thinking": False},
+            },
+        )
+
+        usage = data.get("usage") or {}
+        tokens = int(usage.get("prompt_tokens", 0)) + int(usage.get("completion_tokens", 0))
+
+        return data["choices"][0]["message"].get("content") or "", tokens

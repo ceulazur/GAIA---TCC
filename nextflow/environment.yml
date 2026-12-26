@@ -1,0 +1,10 @@
+name: gaia-rawness
+channels:
+  - conda-forge
+  - bioconda
+dependencies:
+  - python>=3.10
+  - bwa
+  - samtools
+  - pigz            # full scan: faster decompression
+  - c-compiler      # full scan: builds fqscan.c on first use

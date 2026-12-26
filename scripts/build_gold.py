@@ -1,8 +1,8 @@
-"""PASSO 4: monta o gabarito (D1) a partir dos .janno.
+"""STEP 4: builds the gold set (D1) from the .janno files.
 
-1ª vez (sem tabela de tecidos): gera data/processed/tissue_template.csv e para.
-   -> Preencha a coluna uberon_id (e uberon_label) à mão e salve como data/processed/tissue_map.csv
-2ª vez: gera data/processed/gold.tsv
+First run (no tissue table): writes data/processed/tissue_template.csv and stops.
+   -> Fill in uberon_id (and uberon_label) by hand and save it as data/processed/tissue_map.csv
+Second run: writes data/processed/gold.tsv
 """
 import _bootstrap  # noqa: F401
 import argparse
@@ -23,7 +23,7 @@ def main():
     ap.add_argument("--raw", default="data/raw/*.janno")
     ap.add_argument("--config", default="config/fields.yaml")
     ap.add_argument("--tissue-map", default="data/processed/tissue_map.csv")
-    ap.add_argument("--obo", default="", help="arquivo OBO da Uberon, para conferir os IDs do tissue_map")
+    ap.add_argument("--obo", default="", help="Uberon OBO file, to check the IDs of the tissue map")
     ap.add_argument("--out", default="data/processed/gold.tsv")
     ap.add_argument("--n", type=int, default=400)
     ap.add_argument("--seed", type=int, default=42)
@@ -32,7 +32,7 @@ def main():
     schema = load_schema(a.config)
     paths = sorted(glob.glob(a.raw))
     if not paths:
-        raise SystemExit(f"Nenhum arquivo encontrado em {a.raw}")
+        raise SystemExit(f"No file found in {a.raw}")
     raw = read_janno_files(paths)
         # Adaptação dos atributos do AADR ao esquema experimental.
     aliases = {
@@ -60,15 +60,15 @@ def main():
 
     if missing:
         raise SystemExit(
-            f"Colunas necessárias ausentes: {missing}"
+            f"Required columns missing: {missing}"
         )
 
     if not Path(a.tissue_map).exists():
         tpl = tissue_template(raw, schema)
         write_table(tpl, "data/processed/tissue_template.csv")
-        print("Criei data/processed/tissue_template.csv com os textos de tecido mais comuns.\n"
-              "Preencha uberon_id (procure no site do EBI OLS ou no Uberon) e salve como "
-              f"{a.tissue_map}; depois rode este script de novo.")
+        print("Wrote data/processed/tissue_template.csv with the most common tissue texts.\n"
+              "Fill in uberon_id (look it up in EBI OLS or Uberon) and save it as "
+              f"{a.tissue_map}; then run this script again.")
         return
 
     tmap_df = read_table(a.tissue_map)
@@ -77,12 +77,12 @@ def main():
         onto = load_obo(a.obo)
         bad = [(t, i) for t, i in tmap.items() if not onto.has(i)]
         if bad:
-            print("ATENÇÃO: IDs que não existem na ontologia:", bad)
+            print("WARNING: IDs that are not in the ontology:", bad)
     gold, report = build_gold(raw, schema, tmap, n=a.n, seed=a.seed)
     write_table(gold, a.out)
     Path("data/processed/gold_report.json").write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
     print(json.dumps(report, ensure_ascii=False, indent=2))
-    print(f"\nGabarito salvo em {a.out}  (dev={sum(gold.split == 'dev')}, test={sum(gold.split == 'test')})")
+    print(f"\nGold set written to {a.out}  (dev={sum(gold.split == 'dev')}, test={sum(gold.split == 'test')})")
 
 
 if __name__ == "__main__":

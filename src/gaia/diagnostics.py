@@ -425,11 +425,7 @@ def diagnose_chronology(df, id_column="Poseidon_ID"):
 
     diagnostics = []
 
-    fields = [
-        "Date_BC_AD_Start",
-        "Date_BC_AD_Median",
-        "Date_BC_AD_Stop",
-    ]
+    fields = list(rules.DATE_FIELDS)
 
     if not all(field in df.columns for field in fields):
         return diagnostics
@@ -439,15 +435,9 @@ def diagnose_chronology(df, id_column="Poseidon_ID"):
         start=1,
     ):
 
-        raw = [str(row[field]) for field in fields]
+        if rules.is_interval_inconsistent(row):
 
-        try:
-            start, median, stop = map(int, raw)
-
-        except (ValueError, TypeError):
-            continue
-
-        if not start <= median <= stop:
+            raw = [str(row[field]) for field in fields]
 
             diagnostics.append(
                 Diagnostic(

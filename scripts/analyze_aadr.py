@@ -15,12 +15,12 @@ ancient = df[
     df["Date_Type"].isin(["C14", "contextual"])
 ].copy()
 
-print("\n=== REGISTROS SELECIONADOS ===")
+print("\n=== SELECTED RECORDS ===")
 print("Total:", len(df))
-print("Nao modernos:", len(ancient))
+print("Not modern:", len(ancient))
 
 # Ausencias por tipo de datacao
-print("\n=== DISPONIBILIDADE POR TIPO ===")
+print("\n=== AVAILABILITY BY TYPE ===")
 
 fields = [
     "AADR_Skeletal_Element",
@@ -53,7 +53,7 @@ for field in fields:
     )
 
 # Consistencia cronologica
-print("\n=== CONSISTENCIA CRONOLOGICA ===")
+print("\n=== DATE CONSISTENCY ===")
 
 start = pd.to_numeric(
     ancient["Date_BC_AD_Start"], errors="coerce"
@@ -73,8 +73,8 @@ inconsistent = valid & (
     (start > median) | (median > stop)
 )
 
-print("Intervalos avaliaveis:", valid.sum())
-print("Intervalos inconsistentes:", inconsistent.sum())
+print("Intervals that can be checked:", valid.sum())
+print("Inconsistent intervals:", inconsistent.sum())
 
 print(
     ancient.loc[inconsistent, [
@@ -86,7 +86,7 @@ print(
 )
 
 # Coordenadas
-print("\n=== VALIDADE GEOGRAFICA ===")
+print("\n=== COORDINATE VALIDITY ===")
 
 for field, limit in [
     ("Latitude", 90),
@@ -101,10 +101,10 @@ for field, limit in [
         numeric.abs() > limit
     )
 
-    print(field, "fora do intervalo:", invalid.sum())
+    print(field, "out of range:", invalid.sum())
 
 # Elementos anatomicos
-print("\n=== ELEMENTOS ANATOMICOS ===")
+print("\n=== SKELETAL ELEMENTS ===")
 
 print(
     ancient["AADR_Skeletal_Element"]
@@ -113,7 +113,7 @@ print(
 )
 
 # Entidades politicas
-print("\n=== ENTIDADES POLITICAS ===")
+print("\n=== POLITICAL ENTITIES ===")
 
 print(
     ancient["AADR_Political_Entity"]

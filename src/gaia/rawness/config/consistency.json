@@ -1,0 +1,17 @@
+{
+  "_comment": "Thresholds of the Consistency Auditor. Set 24 Dec 2026 on the 83 Minotaur and 19 calibration runs, before looking at any other data. Changing any value requires a new 'version'.",
+  "version": "c1",
+  "min_damage_reads": 200,
+  "c_site_share": 0.2,
+  "z": 3.0,
+  "min_terminal_excess": 0.02,
+  "full_udg_max_excess": 0.05,
+  "partial_udg_max_ratio": 0.15,
+  "untreated_min_ratio": 0.25,
+  "masked_min_reads": 1000,
+  "masked_n_per_read": 1.0,
+  "min_target_reads": 200,
+  "shotgun_max_on_target": 0.10,
+  "capture_min_on_target": 0.15,
+  "mostly_mt_share": 0.5
+}

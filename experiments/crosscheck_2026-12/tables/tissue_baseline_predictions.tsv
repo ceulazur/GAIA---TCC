@@ -1,0 +1,86 @@
+text	exact	exact_label	tfidf	tfidf_label	tfidf_score	sapbert	sapbert_label	sapbert_score
+BONE			UBERON:0008883	osteoid	0.777	UBERON:0002481	bone tissue	0.909
+BONE (METACARPAL)			UBERON:0002374	metacarpal bone	1.000	UBERON:0002374	metacarpal bone	0.988
+BONE (PHALANX)			UBERON:0003221	phalanx	1.000	UBERON:0003221	phalanx	0.985
+Bone			UBERON:0008883	osteoid	0.777	UBERON:0002481	bone tissue	0.909
+Bone (Long Bone)			UBERON:0002495	long bone	0.954	UBERON:0002495	long bone	0.989
+Bone (Long Bone), Petrous			UBERON:0002495	long bone	0.808	UBERON:0018348	petrosal bone	0.863
+Bone, Petrous			UBERON:0018348	petrosal bone	0.791	UBERON:0018348	petrosal bone	0.931
+Cochlea	UBERON:0001844	cochlea	UBERON:0001844	cochlea	1.000	UBERON:0001844	cochlea	1.000
+Incus	UBERON:0001688	incus bone	UBERON:0001688	incus bone	1.000	UBERON:0001688	incus bone	1.000
+Malleus	UBERON:0001689	malleus bone	UBERON:0001689	malleus bone	1.000	UBERON:0001689	malleus bone	1.000
+Ossicle	UBERON:0010911	ossicle	UBERON:0010911	ossicle	1.000	UBERON:0010911	ossicle	1.000
+PETROUS (COCHLEA)			UBERON:0001844	cochlea	0.743	UBERON:0001694	petrous part of temporal bone	0.794
+Petrous			UBERON:0001694	petrous part of temporal bone	0.637	UBERON:0001694	petrous part of temporal bone	0.889
+TOOTH	UBERON:0001091	calcareous tooth	UBERON:0001091	calcareous tooth	1.000	UBERON:0001091	calcareous tooth	1.000
+TOOTH (CANINE)			UBERON:0003674	cuspid	1.000	UBERON:0003674	cuspid	0.968
+TOOTH (MOLAR)			UBERON:0003655	molar tooth	1.000	UBERON:0003655	molar tooth	0.987
+Tooth	UBERON:0001091	calcareous tooth	UBERON:0001091	calcareous tooth	1.000	UBERON:0001091	calcareous tooth	1.000
+Tooth (Canine)			UBERON:0003674	cuspid	1.000	UBERON:0003674	cuspid	0.968
+Tooth (Molar)			UBERON:0003655	molar tooth	1.000	UBERON:0003655	molar tooth	0.987
+Tooth (Premolar)			UBERON:0007120	premolar tooth	1.000	UBERON:0007120	premolar tooth	0.984
+Tooth, Petrous			UBERON:0001091	calcareous tooth	0.646	UBERON:3000642	maxillopalatine tooth	0.768
+bone			UBERON:0008883	osteoid	0.777	UBERON:0002481	bone tissue	0.909
+bone  (metacarpal)			UBERON:0002374	metacarpal bone	1.000	UBERON:0002374	metacarpal bone	0.988
+bone (clavicle)			UBERON:0001105	clavicle bone	1.000	UBERON:0001105	clavicle bone	0.990
+bone (cranial)			UBERON:0004766	cranial bone	1.000	UBERON:0004766	cranial bone	0.992
+bone (cranial); tooth (molar)			UBERON:0003655	molar tooth	0.737	UBERON:0013164	molariform tooth	0.843
+bone (femur)			UBERON:0000981	femur	0.854	UBERON:0000981	femur	0.928
+bone (mandible)			UBERON:0001684	mandible	0.872	UBERON:0001684	mandible	0.929
+bone (metacarpal)			UBERON:0002374	metacarpal bone	1.000	UBERON:0002374	metacarpal bone	0.988
+bone (metatarsal)			UBERON:0001448	metatarsal bone	1.000	UBERON:0001448	metatarsal bone	0.990
+bone (phalanx)			UBERON:0003221	phalanx	1.000	UBERON:0003221	phalanx	0.985
+bone (rib)			UBERON:0002228	rib	0.791	UBERON:0014478	rib skeletal system	0.935
+bone;tooth			UBERON:0012073	tooth of palatine bone	0.796	UBERON:0004742	dentary	0.811
+bone_cranial			UBERON:0004766	cranial bone	1.000	UBERON:0004766	cranial bone	0.992
+bone_longbone			UBERON:0002495	long bone	0.881	UBERON:0002495	long bone	0.858
+bone_phalanx			UBERON:0003221	phalanx	1.000	UBERON:0003221	phalanx	0.985
+bone_rib			UBERON:0002228	rib	0.791	UBERON:0014478	rib skeletal system	0.935
+b​one			UBERON:0008883	osteoid	0.777	UBERON:0002481	bone tissue	0.909
+b​one (phalanx)			UBERON:0003221	phalanx	1.000	UBERON:0003221	phalanx	0.985
+cranial bone	UBERON:0004766	cranial bone	UBERON:0004766	cranial bone	1.000	UBERON:0004766	cranial bone	1.000
+cranial osso			UBERON:0008789	cranial fossa	0.645	UBERON:0003128	cranium	0.928
+dente			UBERON:0003672	dentition	0.742	UBERON:0003672	dentition	0.927
+dente (canine)			UBERON:0001751	dentine	0.601	UBERON:0003674	cuspid	0.815
+dente (premolar)			UBERON:0018294	premolar 1	0.717	UBERON:0007120	premolar tooth	0.891
+dente molar			UBERON:0015841	molar dental lamina	0.712	UBERON:0003655	molar tooth	0.879
+femur	UBERON:0000981	femur	UBERON:0000981	femur	1.000	UBERON:0000981	femur	1.000
+hair	UBERON:0001037	strand of hair	UBERON:0001037	strand of hair	1.000	UBERON:0001037	strand of hair	1.000
+long  bone  (femur)			UBERON:0002495	long bone	0.718	UBERON:0000981	femur	0.856
+long Bone	UBERON:0002495	long bone	UBERON:0002495	long bone	1.000	UBERON:0002495	long bone	1.000
+long bone	UBERON:0002495	long bone	UBERON:0002495	long bone	1.000	UBERON:0002495	long bone	1.000
+long bone (femur)			UBERON:0002495	long bone	0.718	UBERON:0000981	femur	0.856
+long bone (tibia)			UBERON:0002495	long bone	0.752	UBERON:0000979	tibia	0.893
+long bone (ulna)			UBERON:0002495	long bone	0.743	UBERON:0001010	diaphysis of ulna	0.861
+long osso			UBERON:0002495	long bone	0.529	UBERON:0002495	long bone	0.769
+long osso fêmur			UBERON:0000981	femur	0.659	UBERON:0015052	femur endochondral element	0.716
+long osso tíbia			UBERON:0000979	tibia	0.627	UBERON:0003608	hindlimb long bone	0.752
+ossicle	UBERON:0010911	ossicle	UBERON:0010911	ossicle	1.000	UBERON:0010911	ossicle	1.000
+osso			UBERON:0002100	trunk	0.451	UBERON:0013213	ossicone	0.830
+osso (clavicle)			UBERON:0001105	clavicle bone	0.779	UBERON:0001105	clavicle bone	0.903
+osso (mandible)			UBERON:0001684	mandible	0.768	UBERON:0012360	bone of jaw	0.842
+osso (metacarpal)			UBERON:0002374	metacarpal bone	0.770	UBERON:0013752	diaphysis of metacarpal bone	0.927
+osso (metatarsal)			UBERON:0001448	metatarsal bone	0.770	UBERON:0010545	metatarsus skeleton	0.911
+osso costela			UBERON:0001200	submucosa of stomach	0.415	UBERON:0002293	costochondral joint	0.760
+osso falange			UBERON:0003221	phalanx	0.462	UBERON:0001683	jugal bone	0.763
+other (hair)			UBERON:0001037	strand of hair	0.757	UBERON:0001037	strand of hair	0.793
+petrous			UBERON:0001694	petrous part of temporal bone	0.637	UBERON:0001694	petrous part of temporal bone	0.889
+petrous  (cochlea)			UBERON:0001844	cochlea	0.743	UBERON:0001694	petrous part of temporal bone	0.794
+petrous (bone)			UBERON:0018348	petrosal bone	0.791	UBERON:0018348	petrosal bone	0.946
+petrous (cochlea)			UBERON:0001844	cochlea	0.743	UBERON:0001694	petrous part of temporal bone	0.794
+petrous; petrous			UBERON:0001694	petrous part of temporal bone	0.637	UBERON:0001694	petrous part of temporal bone	0.906
+p​etrous (cochlea)			UBERON:0001844	cochlea	0.743	UBERON:0001694	petrous part of temporal bone	0.794
+rib	UBERON:0002228	rib	UBERON:0002228	rib	1.000	UBERON:0002228	rib	1.000
+rochedo petroso (cochlea)			UBERON:0001844	cochlea	0.595	UBERON:0007223	osseus cochlea	0.676
+tooth	UBERON:0001091	calcareous tooth	UBERON:0001091	calcareous tooth	1.000	UBERON:0001091	calcareous tooth	1.000
+tooth  (canine)			UBERON:0003674	cuspid	1.000	UBERON:0003674	cuspid	0.968
+tooth  (molar)			UBERON:0003655	molar tooth	1.000	UBERON:0003655	molar tooth	0.987
+tooth  (premolar)			UBERON:0007120	premolar tooth	1.000	UBERON:0007120	premolar tooth	0.984
+tooth (canine)			UBERON:0003674	cuspid	1.000	UBERON:0003674	cuspid	0.968
+tooth (canine);  tooth (molar)			UBERON:0003674	cuspid	0.875	UBERON:0018584	secondary canine tooth	0.901
+tooth (canine); bone (cranial)			UBERON:0003674	cuspid	0.813	UBERON:0003674	cuspid	0.774
+tooth (incisor)			UBERON:0001098	incisor tooth	1.000	UBERON:0001098	incisor tooth	0.977
+tooth (molar)			UBERON:0003655	molar tooth	1.000	UBERON:0003655	molar tooth	0.987
+tooth (molar); tooth (molar)			UBERON:0003655	molar tooth	1.000	UBERON:0003655	molar tooth	0.959
+tooth (premolar)			UBERON:0007120	premolar tooth	1.000	UBERON:0007120	premolar tooth	0.984
+t​ooth	UBERON:0001091	calcareous tooth	UBERON:0001091	calcareous tooth	1.000	UBERON:0001091	calcareous tooth	1.000

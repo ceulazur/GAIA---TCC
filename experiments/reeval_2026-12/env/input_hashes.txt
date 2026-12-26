@@ -1,0 +1,2 @@
+b29a825f0a1ae1dd8e14fcfeb06bcbf07301ebc7717e397fc975290df4be2ee2  repos/GAIA---TCC/data/raw/aadr/AADR_v66_p1_1240K.janno
+1f119822dc2dfd7acf973fa1534e692d971064caecae6b7701d3221f1810a397  repos/GAIA---TCC/data/ontologies/uberon-basic.obo

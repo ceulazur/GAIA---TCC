@@ -1,0 +1,43 @@
+# GAIA - Campos do pipeline único (gaia curate)
+#
+# fields.yaml mais o início e o fim do intervalo de datas. O fields.yaml
+# não muda: ele define os campos medidos nos experimentos já publicados.
+# UDG, captura e layout não são normalizados aqui: o Consistency Auditor
+# os compara com as leituras e nunca os reescreve.
+
+id_column: Poseidon_ID
+
+fields:
+
+  Genetic_Sex:
+    kind: enum
+    values:
+      - M
+      - F
+      - U
+
+  Date_BC_AD_Start:
+    kind: year
+
+  Date_BC_AD_Median:
+    kind: year
+
+  Date_BC_AD_Stop:
+    kind: year
+
+  Country:
+    kind: country
+
+  Latitude:
+    kind: coord
+    min: -90
+    max: 90
+
+  Longitude:
+    kind: coord
+    min: -180
+    max: 180
+
+  Source_Tissue:
+    kind: ontology
+    ontology: uberon

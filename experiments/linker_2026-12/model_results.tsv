@@ -1,0 +1,12 @@
+absent	closest	conflict	wrong	6
+absent	closest	unlinked	wrong	33
+absent	model	conflict	wrong	6
+absent	model	unlinked	abstain	33
+present	closest	conflict	right	2
+present	closest	conflict	wrong	14
+present	closest	unlinked	right	107
+present	closest	unlinked	wrong	1
+present	model	conflict	wrong	16
+present	model	unlinked	abstain	24
+present	model	unlinked	right	81
+present	model	unlinked	wrong	3

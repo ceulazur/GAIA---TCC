@@ -13,11 +13,11 @@ df = pd.read_csv(
     keep_default_na=False
 )
 
-print("\n=== INFORMACOES GERAIS ===")
-print(f"Registros: {len(df)}")
-print(f"Colunas: {len(df.columns)}")
+print("\n=== OVERVIEW ===")
+print(f"Records: {len(df)}")
+print(f"Columns: {len(df.columns)}")
 
-print("\n=== PERFIL DAS COLUNAS ===")
+print("\n=== COLUMNS ===")
 
 for column in df.columns:
 
@@ -26,12 +26,12 @@ for column in df.columns:
     empty = values.eq("")
     filled = ~empty
 
-    print(f"\nCampo: {column}")
-    print(f"  Vazios: {empty.sum()}")
-    print(f"  Preenchidos: {filled.sum()}")
-    print(f"  Valores distintos: {values[filled].nunique()}")
+    print(f"\nField: {column}")
+    print(f"  Empty: {empty.sum()}")
+    print(f"  Filled: {filled.sum()}")
+    print(f"  Distinct values: {values[filled].nunique()}")
 
-    print("  Valores mais frequentes:")
+    print("  Most frequent values:")
 
     for value, count in values[filled].value_counts().head(5).items():
         print(f"    {count}: {str(value)[:150]}")

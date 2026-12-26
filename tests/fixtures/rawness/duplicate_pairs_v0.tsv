@@ -1,0 +1,3 @@
+a	b	shared	na	nb	jaccard	cont_a	cont_b	max_cont	same_run	D_identical_v0	D_overlap_v0	min_sketch	D_v1	D_overlap_v0_true_positive
+PRJEB51863__JBT001.A__ERR11769655	PRJEB51863__JBT002.A__ERR11769656	1528	1528	1528	1.0	1.0	1.0	1.0	False	True	True	1528	True	known duplicate
+PRJNA883375__Brazil-12__SRR21678398_1	PRJNA883375__Brazil-12__SRR21678398_2	516724	554167	553693	0.8741203377902885	0.9324337248518948	0.9332319534471268	0.9332319534471268	True	False	True	553693	False	paired mates, same run

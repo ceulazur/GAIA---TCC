@@ -1,0 +1,54 @@
+== new61: 61 runs
+  udg            {'consistent': 32, 'conflict': 1, 'undecided': 28}
+  enrichment     {'consistent': 35, 'conflict': 0, 'undecided': 26}
+  layout         {'consistent': 58, 'conflict': 3, 'undecided': 0}
+  fastq_content  {'consistent': 15, 'conflict': 0, 'undecided': 0}
+undecided: {('enrichment', 'label_not_recognised'): 16, ('udg', 'damage_shape_unclear'): 13, ('udg', 'too_few_mapped_reads'): 6, ('udg', 'weak_damage_signal'): 6, ('enrichment', 'reads_seen_are_mostly_mitochondrial'): 4, ('enrichment', 'too_few_mapped_reads'): 3, ('enrichment', 'other_panel_or_shotgun'): 2, ('udg', 'little_terminal_damage'): 2, ('enrichment', 'on_target_share_unclear'): 1, ('udg', 'read_ends_masked'): 1}
+conflicts:
+   udg ERR5490526 GUP001 half | untreated | ct_5p1=0.5255;ct_5p2=0.3247;ct_interior=0.0180;mapped_reads=2156;ratio=0.60
+   layout ERR13189845 utigKOS033 PAIRED | single_file | fastq_files=1
+   layout ERR13189824 utigKOS004A PAIRED | single_file | fastq_files=1
+   layout ERR13189853 utigWPK003 PAIRED | single_file | fastq_files=1
+wrong UDG label injected:
+  full->half         detected    0  undecided    1  missed    0
+  full->none         detected    0  undecided    1  missed    0
+  half->full         detected   16  undecided   26  missed    2
+  half->none         detected   12  undecided   32  missed    0
+  none->full         detected   11  undecided    4  missed    0
+  none->half         detected   13  undecided    2  missed    0
+wrong capture/shotgun label injected:
+  capture->shotgun   detected    8  undecided    4  missed    2
+  shotgun->1240k     detected   27  undecided    4  missed    0
+
+== minotaur83: 83 runs
+  udg            {'consistent': 44, 'conflict': 1, 'undecided': 38}
+  enrichment     {'consistent': 51, 'conflict': 1, 'undecided': 31}
+  layout         {'consistent': 79, 'conflict': 4, 'undecided': 0}
+  fastq_content  {'consistent': 20, 'conflict': 1, 'undecided': 0}
+undecided: {('enrichment', 'label_not_recognised'): 18, ('udg', 'weak_damage_signal'): 13, ('udg', 'damage_shape_unclear'): 13, ('udg', 'too_few_mapped_reads'): 6, ('enrichment', 'too_few_mapped_reads'): 6, ('enrichment', 'reads_seen_are_mostly_mitochondrial'): 6, ('udg', 'read_ends_masked'): 3, ('udg', 'little_terminal_damage'): 2, ('enrichment', 'other_panel_or_shotgun'): 1, ('udg', 'residual_damage'): 1}
+conflicts:
+   layout ERR6667950 VLI060 PAIRED | merged_reads | fastq_files=1
+   fastq_content ERR10036268 I20658 FASTQ | R3 | evidence=rawaudit_head
+   udg ERR7735779 I3442 half | untreated | ct_5p1=0.3458;ct_5p2=0.1427;ct_interior=0.0104;mapped_reads=9431;ratio=0.39
+   layout ERR13189829 utigKOS009 PAIRED | single_file | fastq_files=1
+   layout ERR13189831 utigKOS011 PAIRED | single_file | fastq_files=1
+   layout ERR13189842 utigKOS027 PAIRED | single_file | fastq_files=1
+   enrichment ERR15001261 IRNGC02 WGS | 1240k_enriched | on_target_share=0.242;target_reads=19729;mt_share=0.00
+wrong UDG label injected:
+  full->half         detected    1  undecided    2  missed    0
+  full->none         detected    0  undecided    2  missed    1
+  half->full         detected   23  undecided   29  missed    2
+  half->none         detected   16  undecided   38  missed    0
+  none->full         detected   17  undecided    8  missed    0
+  none->half         detected   18  undecided    7  missed    0
+wrong capture/shotgun label injected:
+  capture->shotgun   detected   16  undecided    3  missed    1
+  shotgun->1240k     detected   35  undecided    9  missed    0
+
+== aadr (UDG only)
+329 runs; {'mixed or other label': 56}
+own label: {('half', 'undecided', 'too_few_mapped_reads'): 98, ('half', 'undecided', 'damage_shape_unclear'): 97, ('half', 'undecided', 'weak_damage_signal'): 89, ('half', 'consistent', 'second_base_damage_too_low_for_untreated'): 22, ('full', 'undecided', 'too_few_mapped_reads'): 10, ('full', 'undecided', 'weak_damage_signal'): 6, ('half', 'consistent', 'damage_only_at_first_base'): 5, ('full', 'undecided', 'damage_shape_unclear'): 2}
+  full->half         detected    0  undecided   18  missed    0
+  full->none         detected    0  undecided   18  missed    0
+  half->full         detected   25  undecided  286  missed    0
+  half->none         detected    5  undecided  306  missed    0

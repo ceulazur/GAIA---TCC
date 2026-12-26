@@ -11,17 +11,16 @@ authors:
     given-names: "Jhordanna Gonçalves de"
     affiliation: "Universidade Federal do Ceará"
 
-version: "0.1.1-tcc"
+version: "0.2.0"
 
 repository-code: "https://github.com/ceulazur/GAIA---TCC"
 
-url: "https://github.com/ceulazur/GAIA---TCC/tree/v0.1.1-tcc"
-
 abstract: >
-  Sistema multiagente híbrido destinado à curadoria,
-  normalização e ao enriquecimento ontológico de
-  metadados de DNA antigo humano, orientado pelos
-  princípios FAIR.
+  Hybrid multi-agent system for the curation, normalisation and
+  ontology mapping of ancient human DNA metadata, guided by the
+  FAIR principles. It records every change, compares the labels with
+  the sequencing reads, and stops nf-core/eager when raw reads and
+  exports of mapped reads would be mixed for one individual.
 
 keywords:
   - Ancient DNA
@@ -32,4 +31,16 @@ keywords:
   - Ontologies
   - Large Language Models
   - Data Quality
+  - Data Provenance
   - Archaeogenomics
+
+references:
+  - type: software
+    title: "GAIA: Um Sistema Multiagente Utilizando Princípios FAIR para a Curadoria de Metadados de DNA Antigo"
+    authors:
+      - family-names: "Oliveira"
+        given-names: "Jhordanna Gonçalves de"
+        affiliation: "Universidade Federal do Ceará"
+    version: "0.1.1-tcc"
+    url: "https://github.com/ceulazur/GAIA---TCC/tree/v0.1.1-tcc"
+    notes: "Version evaluated in the undergraduate thesis."

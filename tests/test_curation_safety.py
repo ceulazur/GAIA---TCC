@@ -6,6 +6,7 @@ from gaia.rules import (
     norm_coord,
     parse_coord_float,
     is_swapped,
+    row_holds,
 )
 
 from gaia.textutil import (
@@ -91,9 +92,8 @@ def test_conflicting_coordinate_sign():
 
 from gaia.agents import (
     Ctx,
-    CuradorAgent,
-    NormalizadorAgent,
-    OntologicoAgent,
+    NormalizerAgent,
+    OntologyAgent,
 )
 
 from gaia.schema import Field, Schema
@@ -185,9 +185,7 @@ def test_agent_preserves_missing_markers():
 
     original = rows[0].copy()
 
-    CuradorAgent().run(ctx, rows)
-
-    NormalizadorAgent().run(ctx, rows)
+    NormalizerAgent().run(ctx, rows)
 
     assert rows[0] == original
 
@@ -202,32 +200,55 @@ def test_agent_does_not_swap_coordinates():
         "Longitude": "45",
     }]
 
-    CuradorAgent().run(ctx, rows)
-
-    NormalizadorAgent().run(ctx, rows)
+    NormalizerAgent().run(ctx, rows)
 
     assert rows[0]["Latitude"] == "120"
     assert rows[0]["Longitude"] == "45"
 
 
-def test_agent_does_not_swap_without_curator():
+def test_swap_check_reads_values_before_any_edit():
 
     ctx = Ctx(schema=make_agent_schema())
 
     rows = [{
         "Poseidon_ID": "S001",
-        "Latitude": "120",
-        "Longitude": "45",
+        "Latitude": "120,50",
+        "Longitude": "45,25",
     }]
 
-    NormalizadorAgent().run(
-        ctx,
-        rows,
-        curated=False,
-    )
+    NormalizerAgent().run(ctx, rows)
 
-    assert rows[0]["Latitude"] == "120"
-    assert rows[0]["Longitude"] == "45"
+    assert rows[0]["Latitude"] == "120,50"
+    assert rows[0]["Longitude"] == "45,25"
+    assert [c.rule_id for c in ctx.changes] == ["POSSIBLE_SWAP"] * 2
+
+
+def test_inconsistent_interval_holds_the_dates():
+
+    ctx = Ctx(schema=make_agent_schema())
+
+    rows = [
+        {"Poseidon_ID": "S001", "Date_BC_AD_Start": "900", "Date_BC_AD_Median": "+0800",
+         "Date_BC_AD_Stop": "1000", "Country": "Brasil"},
+        {"Poseidon_ID": "S002", "Date_BC_AD_Start": "700", "Date_BC_AD_Median": "+0800",
+         "Date_BC_AD_Stop": "1000", "Country": "Brasil"},
+    ]
+
+    NormalizerAgent().run(ctx, rows)
+
+    # A regra retém só as datas; o resto do registro segue normalizado.
+    assert rows[0]["Date_BC_AD_Median"] == "+0800"
+    assert rows[0]["Country"] == "BRA"
+    assert "DATE_INTERVAL" in [c.rule_id for c in ctx.changes if c.record_id == "S001"]
+    assert not any(c.rule_id == "DATE_INTERVAL" for c in ctx.changes if c.record_id == "S002")
+
+
+def test_blocked_date_column_is_not_interpreted():
+
+    row = {"Date_BC_AD_Start": "900", "Date_BC_AD_Median": "800", "Date_BC_AD_Stop": "1000"}
+
+    assert set(row_holds(row)) == set(row)
+    assert row_holds(row, blocked={"Date_BC_AD_Stop"}) == {}
 
 
 def test_agent_distinguishes_duplicate_ids():
@@ -245,13 +266,7 @@ def test_agent_distinguishes_duplicate_ids():
         },
     ]
 
-    CuradorAgent().run(ctx, rows)
-
-    assert ctx.state[(1, "Genetic_Sex")] == "needs"
-
-    assert ctx.state[(2, "Genetic_Sex")] == "ok"
-
-    NormalizadorAgent().run(ctx, rows)
+    NormalizerAgent().run(ctx, rows)
 
     assert rows[0]["Genetic_Sex"] == "F"
     assert rows[1]["Genetic_Sex"] == "M"
@@ -269,9 +284,7 @@ def test_agent_respects_blocked_fields():
         "Country": "Brasil",
     }]
 
-    CuradorAgent().run(ctx, rows)
-
-    NormalizadorAgent().run(ctx, rows)
+    NormalizerAgent().run(ctx, rows)
 
     assert rows[0]["Country"] == "Brasil"
 
@@ -285,7 +298,7 @@ def test_agent_does_not_invent_missing_columns():
         "Genetic_Sex": "M",
     }]
 
-    NormalizadorAgent().run(ctx, rows)
+    NormalizerAgent().run(ctx, rows)
 
     assert "Country" not in rows[0]
     assert "Latitude" not in rows[0]
@@ -308,7 +321,7 @@ def test_agent_abstains_from_ambiguous_bp_conversion():
         "Date_BC_AD_Median": "3500 BP",
     }]
 
-    NormalizadorAgent().run(
+    NormalizerAgent().run(
         ctx,
         rows,
         use_llm=True,
@@ -340,7 +353,7 @@ def test_ontology_preserves_original_description():
         "Source_Tissue": "femur",
     }]
 
-    OntologicoAgent().run(ctx, rows)
+    OntologyAgent().run(ctx, rows)
 
     assert rows[0]["Source_Tissue"] == "femur"
 
@@ -365,7 +378,7 @@ def test_ontology_preserves_existing_id():
         "Source_Tissue_ID": "UBERON:9900002",
     }]
 
-    OntologicoAgent().run(ctx, rows)
+    OntologyAgent().run(ctx, rows)
 
     assert (
         rows[0]["Source_Tissue_ID"]
@@ -390,7 +403,7 @@ def test_ontology_abstains_on_ambiguity():
         "Source_Tissue": "shared term",
     }]
 
-    OntologicoAgent().run(ctx, rows)
+    OntologyAgent().run(ctx, rows)
 
     assert rows[0]["Source_Tissue_ID"] == ""
 
@@ -418,7 +431,7 @@ def test_ontology_does_not_simplify_complex_material():
         "Source_Tissue": "multiple (femur; tibia)",
     }]
 
-    OntologicoAgent().run(
+    OntologyAgent().run(
         ctx,
         rows,
         use_llm=True,
@@ -441,7 +454,7 @@ def test_provenance_has_position_and_timestamp():
         "Genetic_Sex": "female",
     }]
 
-    NormalizadorAgent().run(ctx, rows)
+    NormalizerAgent().run(ctx, rows)
 
     change = ctx.changes[0]
 
@@ -493,3 +506,28 @@ def test_explicit_korean_country_names():
 def test_country_no_fuzzy_by_default():
 
     assert country_to_iso3("Brasill") is None
+
+
+def test_revised_mapper_refuses_a_more_specific_term():
+    """O revisado (padrão) recusa um termo mais específico; o original o aceita."""
+
+    from gaia.agents import OriginalOntologyAgent
+
+    onto = Ontology()
+    onto.add("UBERON:9900003", "tooth root", [])
+    llm = SafetyMockLLM({"results": [{"i": 0, "term_en": "tooth root", "id": "UBERON:9900003"}]})
+    got = {}
+
+    for agent in (OntologyAgent, OriginalOntologyAgent):
+        rows = [{"Poseidon_ID": "S001", "Source_Tissue": "dente"}]
+        agent().run(Ctx(schema=make_agent_schema(), onto=onto, llm=llm), rows, use_llm=True)
+        got[agent.__name__] = rows[0]["Source_Tissue_ID"]
+
+    assert got == {"OntologyAgent": "", "OriginalOntologyAgent": "UBERON:9900003"}
+
+
+def test_agent_names_used_before_v02_still_work():
+    from gaia import agents
+    assert agents.NormalizadorAgent is agents.NormalizerAgent
+    assert agents.OntologicoAgent is agents.OntologyAgent
+    assert agents.OntologicoOriginalAgent is agents.OriginalOntologyAgent

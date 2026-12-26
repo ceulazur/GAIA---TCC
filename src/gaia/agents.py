@@ -1,13 +1,14 @@
 """Agentes especializados de curadoria de metadados de DNA antigo.
 
-Curador:
-    Diagnostica problemas e orienta a intervenção.
-
 Normalizador:
     Padroniza valores utilizando regras e assistência de LLM.
 
 Ontológico:
     Associa descrições anatômicas à ontologia Uberon.
+
+As verificações entre campos (troca de coordenadas, intervalo de datas)
+são determinísticas e ficam em ``rules.row_holds``; o antigo agente
+Curador, que só as executava, foi removido (plano, item 3.1).
 
 Os agentes compartilham contexto, diagnósticos, estado,
 sugestões e registros de proveniência.
@@ -20,11 +21,9 @@ from collections import defaultdict, Counter
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 
-import pandas as pd
-
 from . import rules
 from .textutil import clean, classify_value
-from .diagnostics import Diagnostic, run_diagnostics
+from .diagnostics import Diagnostic
 
 
 # ============================================================
@@ -109,9 +108,6 @@ class Ctx:
     llm: object = None
 
     changes: list = field(default_factory=list)
-
-    # Chave: posição do registro e nome do campo.
-    state: dict = field(default_factory=dict)
 
     diagnostics: list[Diagnostic] = field(
         default_factory=list
@@ -292,20 +288,6 @@ def _unavailable(value, fname):
     ) != "PRESENT"
 
 
-def _possible_swap(row):
-
-    if (
-        "Latitude" not in row
-        or "Longitude" not in row
-    ):
-        return False
-
-    return rules.is_swapped(
-        row["Latitude"],
-        row["Longitude"],
-    )
-
-
 def _complex_anatomy(text):
     """Identifica descrições que exigem interpretação adicional.
 
@@ -336,128 +318,18 @@ def _complex_anatomy(text):
 
 
 # ============================================================
-# Agente Curador
-# ============================================================
-
-class CuradorAgent:
-
-    name = "curador"
-
-    def run(self, ctx, rows):
-
-        df = pd.DataFrame(rows)
-
-        # Campos bloqueados não devem ser interpretados
-        # como conceitos canônicos confirmados.
-
-        diagnostic_df = df.drop(
-            columns=list(ctx.blocked_fields),
-            errors="ignore",
-        )
-
-        report = run_diagnostics(
-            diagnostic_df,
-            ctx.schema,
-            onto=ctx.onto,
-        )
-
-        ctx.diagnostic_report = report
-
-        ctx.diagnostics = [
-            Diagnostic(**item)
-            for item in report["diagnostics"]
-        ]
-
-        # Estado individual das células.
-
-        for position, row in enumerate(rows, start=1):
-
-            for f in ctx.schema.fields:
-
-                key = (position, f.name)
-
-                if (
-                    ctx.is_blocked(f.name)
-                    or f.name not in row
-                ):
-
-                    ctx.state[key] = "blocked"
-                    continue
-
-                raw = row[f.name]
-
-                if _unavailable(raw, f.name):
-
-                    ctx.state[key] = "missing"
-
-                elif f.kind == "ontology":
-
-                    ctx.state[key] = "needs"
-
-                elif rules.is_valid_target(
-                    f,
-                    raw,
-                    ctx.onto,
-                ):
-
-                    ctx.state[key] = "ok"
-
-                else:
-
-                    ctx.state[key] = "needs"
-
-        # Diagnósticos que impedem correção automática.
-
-        for diagnostic in ctx.diagnostics:
-
-            position = diagnostic.source_row
-
-            if position is None:
-                continue
-
-            if diagnostic.code == "D05":
-
-                for fname in ("Latitude", "Longitude"):
-
-                    ctx.state[
-                        (position, fname)
-                    ] = "review"
-
-            elif diagnostic.code == "D06":
-
-                for fname in (
-                    "Date_BC_AD_Start",
-                    "Date_BC_AD_Median",
-                    "Date_BC_AD_Stop",
-                ):
-
-                    ctx.state[
-                        (position, fname)
-                    ] = "review"
-
-            elif diagnostic.code == "D08":
-
-                ctx.state[
-                    (position, diagnostic.field)
-                ] = "review"
-
-        return ctx
-
-
-# ============================================================
 # Agente Normalizador
 # ============================================================
 
-class NormalizadorAgent:
+class NormalizerAgent:
 
-    name = "normalizador"
+    name = "normalizer"
 
     def run(
         self,
         ctx,
         rows,
         use_llm=False,
-        curated=True,
     ):
 
         pending = defaultdict(list)
@@ -465,6 +337,9 @@ class NormalizadorAgent:
         for position, row in enumerate(rows, start=1):
 
             rid = _record_id(ctx, row)
+
+            # Regras entre campos: o valor fica como está e vai para revisão.
+            holds = rules.row_holds(row, ctx.blocked_fields)
 
             for f in ctx.schema.plain_fields():
 
@@ -476,27 +351,12 @@ class NormalizadorAgent:
 
                 raw = row[f.name]
 
-                state = (
-                    ctx.state.get(
-                        (position, f.name),
-                        "needs",
-                    )
-                    if curated
-                    else "needs"
-                )
-
-                if state == "blocked":
-                    continue
-
                 if _unavailable(raw, f.name):
                     continue
 
-                # Nunca inverte coordenadas automaticamente.
+                if f.name in holds:
 
-                if (
-                    f.name in {"Latitude", "Longitude"}
-                    and _possible_swap(row)
-                ):
+                    rule_id, why = holds[f.name]
 
                     ctx.log(
                         rid,
@@ -505,29 +365,8 @@ class NormalizadorAgent:
                         raw,
                         self.name,
                         "abstain",
-                        "POSSIBLE_SWAP",
-                        why=(
-                            "Possível inversão de coordenadas; "
-                            "revisão humana necessária."
-                        ),
-                        source_row=position,
-                    )
-
-                    continue
-
-                if state == "review":
-
-                    ctx.log(
-                        rid,
-                        f.name,
-                        raw,
-                        raw,
-                        self.name,
-                        "abstain",
-                        "CURATOR_REVIEW",
-                        why=(
-                            "Intervenção bloqueada pelo Curador."
-                        ),
+                        rule_id,
+                        why=why,
                         source_row=position,
                     )
 
@@ -570,10 +409,6 @@ class NormalizadorAgent:
                             ),
                             source_row=position,
                         )
-
-                    ctx.state[
-                        (position, f.name)
-                    ] = "ok"
 
                     continue
 
@@ -784,9 +619,10 @@ class NormalizadorAgent:
 # Agente Ontológico
 # ============================================================
 
-class OntologicoAgent:
+class OriginalOntologyAgent:
+    """Versão do TCC (v0.1.1), mantida para a ablação (condição ``B2O``)."""
 
-    name = "ontologico"
+    name = "ontology_mapper"
 
     def run(self, ctx, rows, use_llm=False):
 
@@ -920,12 +756,7 @@ class OntologicoAgent:
 
                 text = clean(raw)
 
-                if (
-                    ctx.state.get(
-                        (position, f.name)
-                    ) == "review"
-                    or onto.is_ambiguous(text)
-                ):
+                if onto.is_ambiguous(text):
 
                     ctx.log(
                         rid,
@@ -1155,3 +986,165 @@ class OntologicoAgent:
                     )
 
         return result
+
+
+# ============================================================
+# Agente Ontológico revisado (padrão)
+# ============================================================
+
+# Palavras que tornam um termo mais específico do que a descrição.
+_SPECIFIC = re.compile(
+    r"\b(\d+|left|right|upper|lower|anterior|posterior|proximal|distal|"
+    r"first|second|third|fourth|fifth|cusp|apex|crown|root|enamel|dentine|"
+    r"pulp|shaft|epiphysis|diaphysis|canal|ligament|membrane|process|foramen)\b"
+)
+
+
+def _name_parts(text):
+    """O texto inteiro e, em ``a (b)``, também ``a`` e ``b``."""
+
+    text = clean(text)
+    parts = [text]
+    match = re.match(r"^\s*(.*?)\s*\((.*?)\)\s*$", text)
+
+    if match:
+        parts += match.groups()
+
+    return list(dict.fromkeys(
+        part.strip() for part in parts if part.strip()
+    ))
+
+
+def unsupported_specificity(label, *texts):
+    """Palavras específicas do rótulo que a descrição não menciona."""
+
+    support = " ".join(t.casefold() for t in texts if t)
+
+    return [
+        word for word in _SPECIFIC.findall(label.casefold())
+        if word not in support
+    ]
+
+
+class OntologyAgent(OriginalOntologyAgent):
+    """Versão revisada em dezembro de 2026 (condição P2 da reavaliação).
+
+    Difere da original só na etapa com LLM: pede a tradução da estrutura
+    inteira, reúne mais candidatos e recusa um termo mais específico do
+    que a descrição.
+    """
+
+    def _llm(self, ctx, onto, texts):
+
+        result = {}
+        rewritten = {}
+        size = getattr(ctx.llm, "batch_size", 10)
+
+        for chunk in _chunks(texts, size):
+
+            header = (
+                "Rewrite each tissue/material description as an equivalent standard English anatomical term. "
+                "Descriptions come from ancient DNA sample metadata and may be written in any language; "
+                "translate faithfully. "
+                "Name the whole structure that is described; never replace it by one of its parts or regions. "
+                "Preserve anatomical specificity. Do not simplify multiple structures. "
+                "Do not infer a more specific structure. "
+                "Use null if uncertain."
+            )
+            prompt = _items_prompt(
+                header,
+                [{"i": i, "text": text} for i, text in enumerate(chunk)],
+                '{"results": [{"i": <int>, "term_en": <string or null>}]}',
+            )
+
+            for i, answer in _answers(_request(ctx, prompt), len(chunk)).items():
+
+                term = answer.get("term_en")
+
+                if isinstance(term, str) and term.strip():
+                    rewritten[chunk[i]] = term.strip()
+
+        to_choose = []
+
+        for text in texts:
+
+            if onto.is_ambiguous(text) or _complex_anatomy(text):
+                continue
+
+            english = rewritten.get(text)
+            tid = onto.exact(english) if english else None
+
+            if tid and onto.has(tid) and not unsupported_specificity(onto.label(tid), text):
+
+                result[text] = (
+                    tid,
+                    "llm",
+                    "LLM_REWRITE_EXACT",
+                    f"Reescrito como '{english}' e encontrado na ontologia local.",
+                )
+                continue
+
+            candidates = {}
+            queries = _name_parts(text) + (_name_parts(english) if english else [])
+
+            for query in queries:                # rótulos e sinônimos exatos primeiro
+                for cid in onto.exact_matches(query):
+                    candidates.setdefault(cid, onto.label(cid))
+
+            for query in queries:
+                for cid, label, _ in onto.candidates(query, k=5):
+                    candidates.setdefault(cid, label)
+
+            if candidates:
+                to_choose.append((text, dict(list(candidates.items())[:15])))
+
+        for chunk in _chunks(to_choose, size):
+
+            header = (
+                "Each description names the skeletal element or tissue sampled for ancient DNA. "
+                "Choose the candidate that denotes that sampled element at exactly the specificity stated. "
+                "Do not choose a part, region, numbered or lateral variant that the description does not state. "
+                "Choose only from the given candidates. Return null if no candidate is equivalent."
+            )
+            prompt = _items_prompt(
+                header,
+                [
+                    {
+                        "i": i,
+                        "text": text,
+                        "candidates": [
+                            {"id": cid, "label": label}
+                            for cid, label in candidates.items()
+                        ],
+                    }
+                    for i, (text, candidates) in enumerate(chunk)
+                ],
+                '{"results": [{"i": <int>, "id": <candidate id or null>}]}',
+            )
+            answers = _answers(_request(ctx, prompt), len(chunk))
+
+            for i, (text, candidates) in enumerate(chunk):
+
+                cid = answers.get(i, {}).get("id")
+
+                if (
+                    isinstance(cid, str)
+                    and cid in candidates
+                    and onto.has(cid)
+                    and not unsupported_specificity(candidates[cid], text)
+                ):
+
+                    result[text] = (
+                        cid,
+                        "llm",
+                        "LLM_CHOOSE",
+                        "Candidato sugerido pelo LLM; requer confirmação humana.",
+                    )
+
+        return result
+
+
+# Names used before v0.2, kept so that older scripts still import.
+NormalizadorAgent = NormalizerAgent
+OntologicoAgent = OntologyAgent
+OntologicoOriginalAgent = OriginalOntologyAgent
