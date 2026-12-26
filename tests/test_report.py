@@ -101,7 +101,7 @@ def test_export_changes(tmp_path):
             field="Country",
             original="Brasil",
             final="BRA",
-            agent="normalizador",
+            agent="normalizer",
             origin="rule",
             source_row=1,
         )

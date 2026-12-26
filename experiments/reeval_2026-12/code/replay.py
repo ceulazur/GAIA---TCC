@@ -28,6 +28,10 @@ NOW = {"B0": CONDITIONS["B0"], "B1": CONDITIONS["B1"], "B2": CONDITIONS["B2O"], 
        "A3": replace(CONDITIONS["A3"], ontology_mapper="original"), "P2": CONDITIONS["B2"]}
 
 
+# Agent names were translated in v0.2; the stored logs carry the old ones.
+AGENT = {"normalizador": "normalizer", "ontologico": "ontology_mapper"}
+
+
 class CachedLLM(LLM):
     def __init__(self, model, cache_dir):
         super().__init__(backend="ollama", cache_dir=cache_dir, min_interval=0)
@@ -50,8 +54,8 @@ def one(args):
     diff = int((out.values != old.values).sum()) if same else -1
     rules = [(c.record_id, c.field, c.original, c.final, c.agent, c.origin, c.rule_id) for c in changes]
     log = [json.loads(x) for x in (run / "changes.jsonl").read_text().splitlines()]
-    old_rules = [tuple(c[k] for k in ("record_id", "field", "original", "final", "agent", "origin", "rule_id"))
-                 for c in log]
+    old_rules = [(c["record_id"], c["field"], c["original"], c["final"], AGENT.get(c["agent"], c["agent"]),
+                  c["origin"], c["rule_id"]) for c in log]
     return run.parent.name, run.name, out.size, diff, rules == old_rules, llm.misses if llm else 0
 
 

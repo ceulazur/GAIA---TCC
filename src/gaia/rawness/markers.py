@@ -96,7 +96,7 @@ def read_targets(path) -> dict:
             else:
                 out[names.get(f[1], f[1])].append(int(f[3]))
     if not out:
-        raise ValueError(f"{path}: nenhum sítio lido")
+        raise ValueError(f"{path}: no site read")
     return {c: sorted(v) for c, v in out.items()}
 
 

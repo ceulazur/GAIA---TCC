@@ -18,6 +18,7 @@ import tempfile
 
 from pathlib import Path
 
+from .fullscan import scan_full
 from .markers import sam_markers
 from .registry import RawnessRegistry
 from .rules import classify
@@ -49,7 +50,7 @@ def map_sample(sample, bwa_index: str, threads: int = 2) -> list[str]:
     """``bwa aln -l 32 -n 0.01 -o 2`` + ``samse``; devolve linhas SAM."""
 
     if not shutil.which("bwa"):
-        raise RuntimeError("bwa não encontrado no PATH")
+        raise RuntimeError("bwa not found on PATH")
     with tempfile.TemporaryDirectory(prefix="gaia_rawness_") as tmp:
         fq = Path(tmp) / "clip.fq"
         sai = Path(tmp) / "s.sai"
@@ -69,10 +70,12 @@ def map_sample(sample, bwa_index: str, threads: int = 2) -> list[str]:
 
 
 def call_from_row(row: dict, path: str, individual: str = "", study: str = "",
-                  mapped: bool = False) -> RawnessCall:
+                  mapped: bool = False, full: bool = False) -> RawnessCall:
     level = row["level"]
     tags = tags_for(level, row.get("modifiers"), row.get("flags"), row.get("transformer"))
-    src = "gaia_head_mapped" if mapped else "gaia_head_scan"
+    src = f"gaia_{'full' if full else 'head'}_{'mapped' if mapped else 'scan'}"
+    if level == "R4" and "dedup_signature" in (row.get("evidence") or ""):
+        tags.append("DEDUPLICATED")
     return RawnessCall(
         run_accession=row.get("run_accession") or run_accession_from_name(path),
         level=level, tags=tags, eager_role=eager_role(level, tags),
@@ -97,8 +100,14 @@ def tag_file(
     rescan: bool = False,
     rules: dict | None = None,
     targets: dict | None = None,
+    full: bool = False,
+    scan_dir: str | None = None,
 ) -> tuple[RawnessCall, dict | None]:
-    """Marca um arquivo. Devolve (chamada, linha completa do classificador ou None)."""
+    """Marca um arquivo. Devolve (chamada, linha completa do classificador ou None).
+
+    ``full=True`` lê o arquivo local inteiro (``fullscan``) em vez do início; ``scan_dir``
+    guarda o resultado, que é reaproveitado enquanto o arquivo não mudar.
+    """
 
     run = run_accession_from_name(path)
     individual = individual or individual_from_name(path)
@@ -115,20 +124,20 @@ def tag_file(
         call.study = prior.study or study
         return call, None
 
-    res = scan_fastq(path, max_reads=max_reads)
+    res = scan_full(path, scan_dir, reservoir=max_reads) if full else scan_fastq(path, max_reads=max_reads)
     markers = None
     if bwa_index:
         markers = sam_markers(map_sample(res.sample, bwa_index, threads), targets)
     t0 = dict(tier0 or {})
     t0.setdefault("run_accession", run)
     row = classify(res.stats, res.lenhist, res.qualhist, markers=markers, tier0=t0,
-                   mode="head", udg=udg, tag=Path(str(path)).name, sample=individual, library=run, rules=rules)
+                   mode="full" if full else "head", udg=udg, tag=Path(str(path)).name, sample=individual, library=run, rules=rules)
     row["bytes_read"] = res.bytes_read
     # Evidência extra para o Consistency Auditor (não entra em RULES_v1).
     row["n_per_read"] = round(res.stats.get("N_bases", 0) / max(1, res.stats["reads"]), 4)
     for k in ("ct_5p1_sites", "ct_5p2_sites", "mt_share", "target_reads", "on_target_share"):
         row[k] = (markers or {}).get(k, "")
-    call = call_from_row(row, str(path), individual, study, mapped=markers is not None)
+    call = call_from_row(row, str(path), individual, study, mapped=markers is not None, full=full)
     if prior is not None:
         same = prior.eager_role == call.eager_role
         call.evidence += (f";prior={prior.evidence_source}:{prior.level}:{prior.eager_role}"

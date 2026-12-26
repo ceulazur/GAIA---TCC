@@ -1,19 +1,21 @@
-"""CLI: ``python -m gaia.rawness <comando>`` (ou ``gaia-rawness``).
+"""CLI: ``python -m gaia.rawness <command>`` (or ``gaia-rawness``).
 
-Comandos
+Commands
 --------
-scout     consulta ENA/SRA por run (com cache) -> archive_records.tsv
-plan      escala cada run só até o nível se resolver -> rawness_tags.tsv + rawness_plan.tsv
-link      liga runs aos indivíduos de uma tabela -> links.tsv (usável em guard --individuals)
-scan      lê o início de um FASTQ e escreve stats/lenhist/qualhist/sample (formato fqscan)
-markers   calcula marcadores de ordem/mapeamento/dano de um SAM da amostra
-classify  aplica RULES_v1 a stats/lenhist/qualhist[/markers][/tier0]
-tag       marca arquivos (registro prévio + scan + mapeamento opcional) -> rawness_tags.tsv
-check     compara rótulos (UDG, captura, layout, FASTQ) com as leituras -> consistency.tsv
-guard     verifica um TSV do nf-core/eager; sai com código 2 se a combinação for proibida
-registry  resume as chamadas prévias carregadas
+scout     look runs up in ENA/SRA (cached) -> archive_records.tsv
+plan      take each run only as far as needed to settle its level -> rawness_tags.tsv + rawness_plan.tsv
+link      tie runs to the individuals of a table -> links.tsv (usable in guard --individuals)
+header    read the header and index of submitted BAMs (path or URL), without downloading them
+scan      read the head of a FASTQ, or all of it with --full; write stats/lenhist/qualhist/sample
+dups      find files that hold the same reads, from the sketches of full scans -> duplicates.tsv
+markers   compute order, mapping and damage markers from the SAM of a sample
+classify  apply RULES_v1 to stats/lenhist/qualhist[/markers][/tier0]
+tag       tag files (prior call + scan + optional mapping) -> rawness_tags.tsv
+check     compare labels (UDG, capture, layout, FASTQ) with the reads -> consistency.tsv
+guard     check an nf-core/eager TSV; exit code 2 when a combination is forbidden
+registry  summarise the prior calls that were loaded
 
-Exemplo (fluxo completo, sem Nextflow):
+Example (whole flow, without Nextflow):
 
     python -m gaia.rawness tag --prior PRIOR.tsv --bwa-index hs37d5.fa \\
         --out rawness_tags.tsv raw/PRJEB37726/*.fastq.gz
@@ -31,13 +33,15 @@ import sys
 from pathlib import Path
 
 from . import TAGGER_VERSION
+from .bamheader import call_from_bam, read_bam
 from .consistency import (ConsistencyAuditor, claims_by_run, claims_from_eager, load_config, read_details,
                           summarize as summarize_findings, write_findings)
+from .fullscan import MIN_HASHES, compare_sketches, scan_full, write_duplicates
 from .guard import check_eager_input, filter_eager_rows, read_eager_tsv, write_report, EAGER_COLUMNS
 from .markers import read_targets, sam_markers, write_markers
 from .registry import RawnessRegistry
 from .linker import Linker, id_column_of, read_individuals, read_links, read_table, summarize as summarize_links, write_links
-from .planner import PLAN_COLUMNS, Planner, Target, summarize, targets_from_files
+from .planner import FULL_SCAN, PLAN_COLUMNS, Planner, Target, summarize, targets_from_files
 from .rules import classify, load_rules
 from .scan import read_hist, read_kv, run_accession_from_name, scan_fastq
 from .scout import ArchiveScout, read_records, write_records
@@ -69,9 +73,39 @@ def write_calls(calls, out) -> None:
 
 
 def cmd_scan(a):
-    res = scan_fastq(a.fastq, max_reads=a.max_reads, head_bytes=a.head_bytes)
+    if a.full:
+        res = scan_full(a.fastq, a.scan_dir or None, reservoir=a.max_reads)
+    else:
+        res = scan_fastq(a.fastq, max_reads=a.max_reads, head_bytes=a.head_bytes)
     res.write(a.prefix)
     print(json.dumps({k: res.stats[k] for k in ("reads", "min_len", "max_len", "adapter_truseq13")}))
+
+
+def cmd_header(a):
+    if a.index and len(a.bams) > 1:
+        raise ValueError("--index needs exactly one BAM")
+    rows = []
+    for bam in a.bams:
+        info = read_bam(bam, a.index)
+        call = call_from_bam(info, run_accession_from_name(bam))
+        rows.append({"bam": bam, "run_accession": call.run_accession, "level": call.level,
+                     "eager_role": call.eager_role, "tags": ";".join(call.tags),
+                     "evidence_source": call.evidence_source, "evidence": call.evidence,
+                     **info.to_row(), "advice": call.advice})
+    with open(a.out, "w", newline="") if a.out else sys.stdout as fh:
+        w = csv.DictWriter(fh, fieldnames=list(rows[0]), delimiter="\t", lineterminator="\n")
+        w.writeheader()
+        w.writerows(rows)
+
+
+def cmd_dups(a):
+    paths = [p for x in a.sketches for p in (Path(x).glob("*.sketch.bin") if Path(x).is_dir() else [Path(x)])]
+    if len(paths) < 2:
+        raise ValueError("at least two *.sketch.bin files are needed (made by a full scan with --scan-dir)")
+    rows = compare_sketches(paths, a.min_hashes)
+    write_duplicates(rows, a.out)
+    print(json.dumps({"files": len(paths), "pairs": len(rows),
+                      "flagged": sum(bool(r["D_v1"]) for r in rows)}), file=sys.stderr)
 
 
 def cmd_markers(a):
@@ -101,7 +135,7 @@ def cmd_tag(a):
                              threads=a.threads, udg=a.udg, rescan=a.rescan,
                              individual=a.individual or "", study=a.study or "",
                              tier0=records.get(run_accession_from_name(f)), rules=rules,
-                             targets=targets)
+                             targets=targets, full=a.full, scan_dir=a.scan_dir or None)
         calls.append(call)
         if row:
             rows.append(row)
@@ -121,7 +155,7 @@ def _scout(a):
 
 
 def _read_runs(path) -> list[Target]:
-    """Lista de runs: um por linha, ou TSV com run_accession [individual] [udg]."""
+    """Run list: one per line, or a TSV with run_accession [individual] [udg]."""
 
     with open(path, newline="") as fh:
         lines = [ln.rstrip("\r\n") for ln in fh if ln.strip()]
@@ -135,7 +169,7 @@ def _read_runs(path) -> list[Target]:
 def cmd_scout(a):
     runs = a.accessions + ([t.run for t in _read_runs(a.runs)] if a.runs else [])
     if not runs:
-        raise ValueError("informe runs ou --runs ARQUIVO")
+        raise ValueError("give runs or --runs FILE")
     scout = _scout(a)
     recs = scout.lookup(runs)
     write_records(recs.values(), a.out)
@@ -153,7 +187,7 @@ def cmd_link(a):
     if runs:
         records += scout.lookup(runs).values()
     if not records:
-        raise ValueError("informe --records, --runs ou --study")
+        raise ValueError("give --records, --runs or --study")
     llm = None
     if a.llm:
         from ..llm import LLM
@@ -163,7 +197,7 @@ def cmd_link(a):
     write_links(links, a.out)
     print(json.dumps({"individuals": len(people), **summarize_links(links)}, indent=2), file=sys.stderr)
     if linker.llm_errors:
-        print(f"[gaia-rawness link] modelo indisponível em {len(linker.llm_errors)} lote(s): "
+        print(f"[gaia-rawness link] model unavailable for {len(linker.llm_errors)} batch(es): "
               f"{linker.llm_errors[0]}", file=sys.stderr)
 
 
@@ -175,11 +209,11 @@ def cmd_plan(a):
             have.add(t.run)
             targets.append(t)
     if not targets:
-        raise ValueError("informe arquivos ou --runs ARQUIVO")
+        raise ValueError("give files or --runs FILE")
     scout = _scout(a)
     planner = Planner(registry=_registry(a.prior, a.prior_dups), scout=scout, rules=load_rules(a.rules),
                       bwa_index=a.bwa_index, threads=a.threads, max_reads=a.max_reads,
-                      max_tier=a.max_tier, rescan=a.rescan)
+                      max_tier=a.max_tier, rescan=a.rescan, full_scan=a.full_scan, scan_dir=a.scan_dir or None)
     calls, plan = planner.run(targets)
     if a.settled_only:
         done = {e.run_accession for e in plan if e.settled}
@@ -198,7 +232,7 @@ def cmd_plan(a):
 def cmd_check(a):
     details = read_details(a.details)
     reg = _registry((a.prior or []) + (a.calls or []), a.prior_dups)
-    for path in a.details:                       # audit_summary.tsv também traz o nível
+    for path in a.details:                       # audit_summary.tsv also carries the level
         if not a.calls and not a.prior:
             reg.load(path)
     records = read_records(a.records) if a.records else {}
@@ -208,19 +242,19 @@ def cmd_check(a):
         claims = claims_by_run(rows, a.id_column or id_column_of(rows), read_links(a.links) if a.links else None,
                                a.run_column or None)
         if not claims:
-            raise ValueError("a tabela não cita runs: use --links (comando link) ou --run-column")
+            raise ValueError("the table names no runs: use --links (link command) or --run-column")
     if a.eager_tsv:
         for run, found in claims_from_eager(read_eager_tsv(a.eager_tsv)).items():
             claims[run] = claims.get(run, []) + found
     if not (claims or records or details):
-        raise ValueError("informe --details, --records, --table ou --eager-tsv")
+        raise ValueError("give --details, --records, --table or --eager-tsv")
     findings = ConsistencyAuditor(reg, details, records, load_config(a.config)).audit(claims)
     write_findings(findings, a.out)
     print(json.dumps(summarize_findings(findings), indent=2), file=sys.stderr)
     for f in findings:
         if f.verdict == "conflict":
-            print(f"  {f.run_accession} {f.individual} {f.check}: {f.claim_source} diz {f.claim}, "
-                  f"leituras: {f.observed} ({f.numbers})", file=sys.stderr)
+            print(f"  {f.run_accession} {f.individual} {f.check}: {f.claim_source} says {f.claim}, "
+                  f"reads look {f.observed} ({f.numbers})", file=sys.stderr)
 
 
 def cmd_guard(a):
@@ -230,7 +264,7 @@ def cmd_guard(a):
     if a.individuals:
         with open(a.individuals, newline="") as fh:
             for r in csv.DictReader(fh, delimiter="\t"):
-                # Em links.tsv só as ligações feitas contam, não sugestões.
+                # In links.tsv only the links made count, not the suggestions.
                 if r.get("run_accession") and r.get("individual") and r.get("status", "linked") == "linked":
                     individuals[r["run_accession"]] = r["individual"]
     rep = check_eager_input(rows, reg, allow_exports=a.allow_exports, strict=a.strict,
@@ -267,34 +301,34 @@ def build_parser():
     sub = p.add_subparsers(dest="cmd", required=True)
 
     def network(sp):
-        sp.add_argument("--cache-dir", default="", help="padrão: $GAIA_CACHE_DIR ou ~/.cache/gaia")
-        sp.add_argument("--offline", action="store_true", help="usa só o cache")
-        sp.add_argument("--refresh", action="store_true", help="ignora o cache e consulta de novo")
+        sp.add_argument("--cache-dir", default="", help="default: $GAIA_CACHE_DIR or ~/.cache/gaia")
+        sp.add_argument("--offline", action="store_true", help="use only the cache")
+        sp.add_argument("--refresh", action="store_true", help="ignore the cache and ask again")
 
     s = sub.add_parser("scout")
     s.add_argument("accessions", nargs="*")
-    s.add_argument("--runs", default="", help="um run por linha, ou TSV com run_accession")
+    s.add_argument("--runs", default="", help="one run per line, or a TSV with run_accession")
     s.add_argument("--out", required=True)
     network(s)
     s.set_defaults(fn=cmd_scout)
 
     s = sub.add_parser("link")
-    s.add_argument("--table", required=True, help="tabela de indivíduos (.janno, TSV ou CSV)")
-    s.add_argument("--id-column", default="", help="padrão: Poseidon_ID, Genetic_ID, individual...")
-    s.add_argument("--alias-column", action="append", default=[], help="outros nomes do indivíduo (repetível)")
-    s.add_argument("--study-column", default="", help="restringe cada indivíduo aos runs do seu estudo")
-    s.add_argument("--records", default="", help="archive_records.tsv do comando scout")
-    s.add_argument("--runs", default="", help="runs a consultar no arquivo público")
-    s.add_argument("--study", action="append", default=[], help="todos os runs do estudo (repetível)")
+    s.add_argument("--table", required=True, help="table of individuals (.janno, TSV or CSV)")
+    s.add_argument("--id-column", default="", help="default: Poseidon_ID, Genetic_ID, individual...")
+    s.add_argument("--alias-column", action="append", default=[], help="other names of the individual (repeatable)")
+    s.add_argument("--study-column", default="", help="limit each individual to the runs of its own study")
+    s.add_argument("--records", default="", help="archive_records.tsv from the scout command")
+    s.add_argument("--runs", default="", help="runs to look up in the public archive")
+    s.add_argument("--study", action="append", default=[], help="every run of the study (repeatable)")
     s.add_argument("--llm", choices=("ollama", "gemini"), default="",
-                   help="pede sugestões a um modelo para o que as regras não ligam (nunca viram ligação)")
+                   help="ask a model for suggestions where the rules make no link (never used as links)")
     s.add_argument("--out", required=True)
     network(s)
     s.set_defaults(fn=cmd_link)
 
     s = sub.add_parser("plan")
     s.add_argument("files", nargs="*")
-    s.add_argument("--runs", default="", help="runs sem arquivo local (leitura por HTTP Range)")
+    s.add_argument("--runs", default="", help="runs without a local file (read by HTTP Range)")
     s.add_argument("--out", required=True)
     s.add_argument("--plan-out", required=True)
     s.add_argument("--records-out", default="")
@@ -303,10 +337,14 @@ def build_parser():
     s.add_argument("--bwa-index", default=None)
     s.add_argument("--threads", type=int, default=2)
     s.add_argument("--max-reads", type=int, default=20000)
-    s.add_argument("--max-tier", type=int, choices=(0, 2), default=2)
-    s.add_argument("--settled-only", action="store_true", help="--out só com runs resolvidos")
+    s.add_argument("--max-tier", type=int, choices=(0, 2), default=2,
+                   help="0 = archive records only; 2 = also open reads and submitted BAM headers")
+    s.add_argument("--full-scan", choices=FULL_SCAN, default="never",
+                   help="read whole local files: those the head leaves undecided, or always")
+    s.add_argument("--scan-dir", default="", help="keep full scans here and reuse them")
+    s.add_argument("--settled-only", action="store_true", help="write only settled runs to --out")
     s.add_argument("--rescan", action="store_true")
-    s.add_argument("--rules", default="", help="limiares alternativos (JSON)")
+    s.add_argument("--rules", default="", help="alternative thresholds (JSON)")
     network(s)
     s.set_defaults(fn=cmd_plan)
 
@@ -315,13 +353,28 @@ def build_parser():
     s.add_argument("prefix")
     s.add_argument("--max-reads", type=int, default=20000)
     s.add_argument("--head-bytes", type=int, default=8_000_000)
+    s.add_argument("--full", action="store_true", help="read the whole local file (needs a C compiler once)")
+    s.add_argument("--scan-dir", default="", help="keep the full scan here and reuse it")
     s.set_defaults(fn=cmd_scan)
+
+    s = sub.add_parser("header")
+    s.add_argument("bams", nargs="+", help="BAM paths or URLs")
+    s.add_argument("--index", default="", help="its .bai/.csi (found by itself beside a local BAM)")
+    s.add_argument("--out", default="", help="default: standard output")
+    s.set_defaults(fn=cmd_header)
+
+    s = sub.add_parser("dups")
+    s.add_argument("sketches", nargs="+", help="--scan-dir folders, or *.sketch.bin files")
+    s.add_argument("--min-hashes", type=int, default=MIN_HASHES,
+                   help="smallest sketch for which an overlap is flagged")
+    s.add_argument("--out", required=True)
+    s.set_defaults(fn=cmd_dups)
 
     s = sub.add_parser("markers")
     s.add_argument("sam")
     s.add_argument("prefix")
     s.add_argument("--targets", default="",
-                   help="sítios de captura (.snp ou .bed, hg19): mede a fração das leituras sobre eles")
+                   help="capture sites (.snp or .bed, hg19): measures the share of reads on them")
     s.set_defaults(fn=cmd_markers)
 
     s = sub.add_parser("classify")
@@ -330,14 +383,14 @@ def build_parser():
     for k in ("markers", "tier0", "tag", "sample", "library"):
         s.add_argument(f"--{k}", default="")
     s.add_argument("--mode", default="head")
-    s.add_argument("--rules", default="", help="limiares alternativos (JSON)")
+    s.add_argument("--rules", default="", help="alternative thresholds (JSON)")
     s.add_argument("--udg", default="unknown")
     s.add_argument("--out", required=True)
     s.set_defaults(fn=cmd_classify)
 
     def common(sp):
-        sp.add_argument("--prior", action="append", default=[], help="chamadas prévias (repetível)")
-        sp.add_argument("--prior-dups", action="append", default=[], help="duplicate_pairs_v0.tsv")
+        sp.add_argument("--prior", action="append", default=[], help="prior calls (repeatable)")
+        sp.add_argument("--prior-dups", action="append", default=[], help="duplicate pairs: output of the dups command, or duplicate_pairs_v0.tsv")
 
     s = sub.add_parser("tag")
     common(s)
@@ -350,35 +403,37 @@ def build_parser():
     s.add_argument("--udg", default="unknown")
     s.add_argument("--individual", default="")
     s.add_argument("--study", default="")
-    s.add_argument("--rescan", action="store_true", help="lê o arquivo mesmo com chamada prévia")
-    s.add_argument("--tier0", default="", help="archive_records.tsv do comando scout/plan")
-    s.add_argument("--rules", default="", help="limiares alternativos (JSON)")
+    s.add_argument("--rescan", action="store_true", help="read the file even when a prior call exists")
+    s.add_argument("--full", action="store_true", help="read whole local files instead of their head")
+    s.add_argument("--scan-dir", default="", help="keep full scans here and reuse them")
+    s.add_argument("--tier0", default="", help="archive_records.tsv from the scout or plan command")
+    s.add_argument("--rules", default="", help="alternative thresholds (JSON)")
     s.add_argument("--targets", default="",
-                   help="sítios de captura (.snp ou .bed, hg19): mede a fração das leituras sobre eles")
+                   help="capture sites (.snp or .bed, hg19): measures the share of reads on them")
     s.set_defaults(fn=cmd_tag)
 
     s = sub.add_parser("check")
     common(s)
     s.add_argument("--details", action="append", default=[],
-                   help="tabela --details do comando tag, ou audit_summary.tsv do rawaudit (repetível)")
-    s.add_argument("--calls", action="append", default=[], help="rawness_tags.tsv (repetível)")
-    s.add_argument("--records", default="", help="archive_records.tsv do comando scout/plan")
-    s.add_argument("--table", default="", help="tabela com os rótulos (.janno, .ssf, TSV ou CSV)")
+                   help="--details table from the tag command, or audit_summary.tsv from rawaudit (repeatable)")
+    s.add_argument("--calls", action="append", default=[], help="rawness_tags.tsv (repeatable)")
+    s.add_argument("--records", default="", help="archive_records.tsv from the scout or plan command")
+    s.add_argument("--table", default="", help="table with the labels (.janno, .ssf, TSV or CSV)")
     s.add_argument("--id-column", default="")
     s.add_argument("--run-column", default="")
-    s.add_argument("--links", default="", help="links.tsv, para tabela sem coluna de runs")
-    s.add_argument("--eager-tsv", default="", help="planilha do nf-core/eager a conferir")
-    s.add_argument("--config", default="", help="limiares alternativos (JSON)")
+    s.add_argument("--links", default="", help="links.tsv, for a table without a run column")
+    s.add_argument("--eager-tsv", default="", help="nf-core/eager sheet to check")
+    s.add_argument("--config", default="", help="alternative thresholds (JSON)")
     s.add_argument("--out", required=True)
     s.set_defaults(fn=cmd_check)
 
     s = sub.add_parser("guard")
     common(s)
     s.add_argument("--eager-tsv", required=True)
-    s.add_argument("--calls", action="append", default=[], help="rawness_tags.tsv (repetível)")
-    s.add_argument("--individuals", default="", help="TSV com run_accession e individual")
+    s.add_argument("--calls", action="append", default=[], help="rawness_tags.tsv (repeatable)")
+    s.add_argument("--individuals", default="", help="TSV with run_accession and individual")
     s.add_argument("--outdir", default="rawness_guard")
-    s.add_argument("--clean-tsv", default="", help="escreve só as linhas 'raw'")
+    s.add_argument("--clean-tsv", default="", help="write only the 'raw' rows")
     s.add_argument("--allow-exports", action="store_true")
     s.add_argument("--strict", action="store_true")
     s.set_defaults(fn=cmd_guard)

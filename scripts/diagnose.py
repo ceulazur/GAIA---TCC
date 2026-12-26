@@ -1,5 +1,5 @@
 
-"""Executa o diagnostico estrutural dos metadados."""
+"""Runs the structural diagnosis of a metadata file."""
 
 import _bootstrap
 
@@ -62,9 +62,9 @@ def main():
         encoding="utf-8"
     )
 
-    print(f"Registros analisados: {len(df)}")
-    print(f"Diagnosticos: {len(diagnostics)}")
-    print(f"Relatorio salvo em: {output}")
+    print(f"Records analysed: {len(df)}")
+    print(f"Diagnostics: {len(diagnostics)}")
+    print(f"Report written to: {output}")
 
 
 if __name__ == "__main__":

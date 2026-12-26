@@ -12,6 +12,10 @@ arquivo, transformador (submitter/archive) e o conselho para o eager.
 Os limiares ficam em ``config/rules.json`` (fonte única). Um arquivo
 alternativo pode ser usado (``load_rules(path)``, ``--rules`` na CLI),
 mas precisa declarar outra ``version`` se mudar qualquer valor.
+
+O GAIA acrescenta duas abstenções, sem limiar novo: ``no_mapped_sample``
+(leituras trimadas, sem amostra mapeada) e ``nearly_all_reads_align``
+(leituras trimadas que alinham quase todas, mas sem o MAPQ de ``mapped_only``).
 """
 
 from __future__ import annotations
@@ -25,11 +29,11 @@ from pathlib import Path
 DEFAULT_RULES = Path(__file__).with_name("config") / "rules.json"
 
 LEVEL_DESCRIPTION = {
-    "R0": "demultiplexado, sem trimming (bruto, como recomendado)",
-    "R1": "adaptadores removidos/leituras fundidas, sem piso de comprimento",
-    "R2": "adaptadores removidos com comprimento mínimo rígido",
-    "R3": "exportação de leituras mapeadas (somente leituras alinhadas)",
-    "R4": "R3 + deduplicado ou filtrado por MAPQ",
+    "R0": "demultiplexed, not trimmed (raw, as recommended)",
+    "R1": "adapters removed or mates merged, no length floor",
+    "R2": "adapters removed, with a hard minimum length",
+    "R3": "export of mapped reads (aligned reads only)",
+    "R4": "R3, also deduplicated or filtered by MAPQ",
 }
 
 
@@ -49,13 +53,13 @@ def load_rules(path: str | Path | None = None) -> dict:
         got, want = rules.get(section), base[section]
         if not isinstance(got, dict) or set(got) != set(want):
             diff = sorted(set(got or {}) ^ set(want))
-            raise ValueError(f"{path}: seção '{section}' com chaves ausentes ou desconhecidas: {diff}")
+            raise ValueError(f"{path}: section '{section}' has missing or unknown keys: {diff}")
         bad = [k for k, v in got.items() if isinstance(v, bool) or not isinstance(v, (int, float))]
         if bad:
-            raise ValueError(f"{path}: limiares não numéricos em '{section}': {bad}")
+            raise ValueError(f"{path}: thresholds that are not numbers in '{section}': {bad}")
     version = rules.get("version")
     if not version:
-        raise ValueError(f"{path}: falta 'version'")
+        raise ValueError(f"{path}: 'version' is missing")
     changed = any(rules[k] != base[k] for k in ("classify", "archive"))
     if changed and version == base["version"]:
         raise ValueError(f"{path}: limiares alterados exigem uma 'version' diferente de {version}")
@@ -219,6 +223,14 @@ def classify(
         # instrumento preservada (exportações nunca a mantêm).
         level += "?"
         ev.append("no_mapped_sample")
+    elif not export and not untrim and not instrument_order \
+            and (g("res_map_frac") if _ok(g("res_map_frac")) else g("head_map_frac")) >= C["mapped_only_map_frac"]:
+        # Extensão GAIA: quase tudo alinha, mas com pouca leitura de MAPQ alto para
+        # ``mapped_only``. É o que se vê numa exportação embaralhada; nenhuma biblioteca
+        # bruta auditada passou de 94% alinhado. Abstém-se em vez de dizer "bruto".
+        # Arquivos de até 5.000 reads só têm a parte ``head`` da amostra.
+        level += "?"
+        ev.append("nearly_all_reads_align")
     transformer = "archive" if (meta_bam and export) else ("submitter" if export else "none")
     if sralite:
         transformer = transformer + "+archive_quality" if transformer != "none" else "archive_quality"
@@ -243,7 +255,9 @@ def classify(
         warn.append("SRA Lite qualities (Q30/Q3 only): base qualities lost; quality-based filters "
                     "and damage rescaling invalid")
     if level.endswith("?") or level == "NA":
-        warn.append("UNDETERMINED: rerun with a mapped sample (--bwa_index) or in full mode")
+        warn.append("UNDETERMINED: nearly every read aligns, as in an export of mapped reads; check the origin of the file"
+                    if "nearly_all_reads_align" in ev
+                    else "UNDETERMINED: rerun with a mapped sample (--bwa_index) or in full mode")
     if tile_mid:
         warn.append("tile order neither raw nor shuffled (concatenated or name-sorted files?)")
     if meta_bam and not export and not level.endswith("?"):

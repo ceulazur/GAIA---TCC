@@ -3,7 +3,8 @@
  * Tags one sequencing input (1-2 FASTQ files, or a BAM) with its rawness level (R0-R4),
  * controlled tags and nf-core/eager role, using `python -m gaia.rawness tag`.
  *
- * Only the head of each file is read (--max-reads, default 20000), so the reads are staged as
+ * Only the head of each file is read (--max-reads, default 20000) unless params.full_scan is set.
+ * Reads are staged as
  * symlinks (Nextflow default). Do NOT set `stageInMode 'copy'`: raw FASTQ can be 20+ GB.
  * Prior calls with evidence_rank >= 3 are reused without opening the file at all.
  */

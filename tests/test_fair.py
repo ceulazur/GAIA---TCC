@@ -373,7 +373,7 @@ def test_provenance_logged_change():
             field="Country",
             original="Brasil",
             final="BRA",
-            agent="normalizador",
+            agent="normalizer",
             origin="rule",
             source_row=1,
         )
@@ -408,7 +408,7 @@ def test_ontology_provenance():
             field="Source_Tissue_ID",
             original="",
             final="UBERON:9900001",
-            agent="ontologico",
+            agent="ontology_mapper",
             origin="rule",
             source_row=1,
         )
@@ -670,7 +670,7 @@ def make_review_scenario():
             field="Country",
             original="Brasil",
             final="BRA",
-            agent="normalizador",
+            agent="normalizer",
             origin="rule",
             source_row=1,
         )
@@ -683,7 +683,7 @@ def make_review_scenario():
             "field": "Source_Tissue_ID",
             "original": "",
             "proposed": "UBERON:9900001",
-            "agent": "ontologico",
+            "agent": "ontology_mapper",
             "status": "REVIEW_REQUIRED",
             "justification": "Associação proposta.",
             "timestamp": "2026-01-01T00:00:00+00:00",

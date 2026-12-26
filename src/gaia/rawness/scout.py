@@ -82,7 +82,7 @@ def parse_ena(body: bytes, wanted) -> dict:
         return {}
     reader = csv.DictReader(io.StringIO(text), delimiter="\t")
     if "run_accession" not in (reader.fieldnames or []):
-        raise ReplyError(f"resposta do ENA sem run_accession: {text[:80]!r}")
+        raise ReplyError(f"ENA answer without run_accession: {text[:80]!r}")
     wanted = set(wanted)
     return {r["run_accession"]: {k: (r.get(k) or "") for k in ENA_FIELDS}
             for r in reader if r["run_accession"] in wanted}
@@ -92,13 +92,13 @@ def parse_sra(body: bytes, wanted) -> dict:
     """XML do efetch -> {run: arquivos originais, layout e contagens de alinhamento}."""
 
     if b"<!ENTITY" in body:
-        raise ReplyError("XML do SRA com entidades não é aceito")
+        raise ReplyError("SRA XML with entities is not accepted")
     try:
         root = ET.fromstring(body)
     except ET.ParseError as e:
-        raise ReplyError(f"XML do SRA inválido: {e}") from e
+        raise ReplyError(f"invalid SRA XML: {e}") from e
     if root.tag != "EXPERIMENT_PACKAGE_SET":
-        raise ReplyError(f"resposta inesperada do SRA: <{root.tag}>")
+        raise ReplyError(f"unexpected SRA answer: <{root.tag}>")
     wanted = set(wanted)
     out = {}
     for pkg in root.iter("EXPERIMENT_PACKAGE"):
@@ -240,21 +240,21 @@ class ArchiveScout:
         """Runs públicos de um estudo (PRJ.../ERP.../SRP...) segundo o ENA."""
 
         if not re.fullmatch(r"PRJ[A-Z]{2}\d+|[EDS]RP\d{6,}", study):
-            raise ValueError(f"acesso de estudo inválido: {study!r}")
+            raise ValueError(f"invalid study accession: {study!r}")
         if self.offline:
-            raise ValueError("a lista de runs de um estudo exige rede (sem --offline)")
+            raise ValueError("the run list of a study needs the network (no --offline)")
 
         def parse(body, _):
             text = body.decode("utf-8", "replace")
             if text.strip() and not text.startswith("run_accession"):
-                raise ReplyError("resposta do ENA sem run_accession")
+                raise ReplyError("ENA answer without run_accession")
             return [r for r in (ln.split("\t")[0].strip() for ln in text.splitlines()) if RUN_FULL_RE.fullmatch(r)]
 
         params = {"result": "read_run", "includeAccessionType": "study", "includeAccessions": study,
                   "fields": "run_accession", "format": "tsv", "limit": "0"}
         runs, err = self._query(ENA_URL, params, [], parse, True)
         if err:
-            raise RuntimeError(f"ENA não devolveu os runs de {study}: {err}")
+            raise RuntimeError(f"ENA did not return the runs of {study}: {err}")
         return sorted(set(runs))
 
     def lookup(self, runs) -> dict:
@@ -263,7 +263,7 @@ class ArchiveScout:
         runs = list(dict.fromkeys(runs))
         bad = [r for r in runs if not RUN_FULL_RE.fullmatch(r)]
         if bad:
-            raise ValueError(f"acesso de run inválido: {bad[:3]}")
+            raise ValueError(f"invalid run accession: {bad[:3]}")
         out, todo = {}, []
         for r in runs:
             rec = None if self.refresh and not self.offline else self._cached(r)

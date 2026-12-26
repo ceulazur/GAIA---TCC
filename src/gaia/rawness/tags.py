@@ -59,9 +59,15 @@ EVIDENCE_RANK = {
     "rawaudit_full": 4,          # passagem completa + amostra mapeada
     "pilot_v0_full": 4,
     "aadr_bam_audit": 4,         # cabeçalho e leituras do BAM
+    "gaia_full_mapped": 4,       # passagem completa + amostra mapeada, feita pelo GAIA
     "rawaudit_head": 3,          # início do arquivo + amostra mapeada
     "gaia_head_mapped": 3,
     "archive_records": 3,        # BAM submetido só com leituras alinhadas (SRA)
+    "bam_index": 3,              # contagens do índice do BAM submetido
+    "bam_tail": 3,               # fim de um BAM ordenado, onde ficam as leituras não alinhadas
+    "bam_records": 3,            # primeiros registros de um BAM não ordenado, com leituras não alinhadas
+    "bam_header": 2,             # só o que os comandos no cabeçalho do BAM declaram
+    "gaia_full_scan": 2,         # arquivo inteiro, sem mapeamento
     "gaia_head_scan": 2,         # início do arquivo, sem mapeamento
     "metadata_screen": 1,        # só metadados de arquivo (ENA/SRA)
 }

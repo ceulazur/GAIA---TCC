@@ -70,7 +70,7 @@ def scenario():
             field="Country",
             original="Brasil",
             final="BRA",
-            agent="normalizador",
+            agent="normalizer",
             origin="rule",
             source_row=1,
         )
@@ -83,7 +83,7 @@ def scenario():
             "field": "Source_Tissue_ID",
             "original": "",
             "proposed": "UBERON:0000981",
-            "agent": "ontologico",
+            "agent": "ontology_mapper",
             "status": "REVIEW_REQUIRED",
             "justification": "Associação proposta.",
             "timestamp": "2026-01-01T00:00:00+00:00",

@@ -1,4 +1,4 @@
-"""PASSO 10: junta os metrics.json de todas as execuções numa tabela (experimentos/resumo.csv)."""
+"""STEP 10: joins the metrics.json of every run in one table (experimentos/resumo.csv)."""
 import _bootstrap  # noqa: F401
 import json
 from pathlib import Path
@@ -20,8 +20,8 @@ for d in sorted(Path("experimentos").glob("*/")):
                  "tokens": s.get("tokens", 0), "segundos_llm": round(s.get("seconds", 0), 1)})
 df = pd.DataFrame(rows)
 if df.empty:
-    print("Nenhuma execução encontrada em experimentos/")
+    print("No run found in experimentos/")
 else:
     df.to_csv("experimentos/resumo.csv", index=False, encoding="utf-8")
     print(df.drop(columns=["pasta"]).to_string(index=False))
-    print("\nSalvo em experimentos/resumo.csv")
+    print("\nWritten to experimentos/resumo.csv")

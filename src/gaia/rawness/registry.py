@@ -55,7 +55,7 @@ def detect_format(columns) -> str:
         return "aadr_bam_audit"
     if {"run_accession", "screen_class"} <= cols:
         return "metadata_screen"
-    raise ValueError(f"formato de chamadas não reconhecido: {sorted(cols)[:12]}")
+    raise ValueError(f"call table format not recognised: {sorted(cols)[:12]}")
 
 
 # ------------------------------------------------------------

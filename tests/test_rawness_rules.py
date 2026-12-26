@@ -112,6 +112,20 @@ def test_instrument_order_evidence_avoids_question_mark():
     assert not row["level"].endswith("?")
 
 
+@pytest.mark.parametrize("markers,level", [
+    ({"res_map_frac": 1.0, "res_q25_frac": 0.76}, "R2?"),          # shuffled export, many low MAPQ
+    ({"head_map_frac": 1.0, "head_q25_frac": 0.85}, "R2?"),        # file of up to 5,000 reads: no "res" part
+    ({"res_map_frac": 0.94, "res_q25_frac": 0.75, "head_map_frac": 0.96}, "R2"),
+    ({"res_map_frac": 1.0, "res_q25_frac": 0.81}, "R3"),
+])
+def test_trimmed_reads_that_nearly_all_align_are_not_called_raw(markers, level):
+    row = classify(stats(ill=0), floor_hist(), QUAL, markers={"res_n": 15000, **markers})
+    assert row["level"] == level
+    assert ("nearly_all_reads_align" in ev(row)) == level.endswith("?")
+    if level.endswith("?"):
+        assert "check the origin of the file" in row["eager_advice"]
+
+
 def test_unsorted_markers_avoid_question_mark():
     row = classify(stats(ill=0), floor_hist(), QUAL, markers=UNSORTED)
     assert row["level"] == "R2"

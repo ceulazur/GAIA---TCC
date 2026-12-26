@@ -30,6 +30,7 @@ from time import perf_counter
 
 from .ingestion import read_table as read_metadata
 from .pipeline import CONDITIONS, run_pipeline_detailed
+from .rawness.fullscan import compare_sketches, write_duplicates
 from .rawness.consistency import (
     LAYOUT_COLUMNS, UDG_COLUMNS, ConsistencyAuditor, claims_from_table_row, norm_udg, runs_of_row, write_findings,
 )
@@ -37,6 +38,7 @@ from .rawness.guard import EAGER_COLUMNS, check_eager_input, write_report
 from .rawness.linker import Linker, id_column_of, read_individuals, read_table
 from .rawness.planner import Planner, Target, targets_from_files
 from .rawness.registry import RawnessRegistry
+from .rawness.scan import run_accession_from_name
 from .rawness.scout import write_records
 from .rawness.tagger import tag_file
 from .rawness.tags import LEVEL_TAG
@@ -85,6 +87,7 @@ class JointResult:
     guard: object
     details: list
     summary: dict
+    shared_reads: list = field(default_factory=list)       # pares de arquivos com as mesmas leituras
 
 
 # ------------------------------------------------------------
@@ -103,7 +106,7 @@ def read_run_list(path) -> dict:
     for row in read_table(path):
         for run in runs_of_row(row, "run_accession"):
             if run in out and declared_ids(out[run]) != declared_ids(row):
-                raise ValueError(f"{path}: {run} aparece com indivíduos diferentes")
+                raise ValueError(f"{path}: {run} appears with different individuals")
             out[run] = row
     return out
 
@@ -151,8 +154,11 @@ def combine_link(run: str, declared, link, known, guess=()) -> RunLink:
                    sorted(guess))
 
 
-def find_duplicates(records: dict) -> dict:
-    """{run: runs com as mesmas leituras}, pelos MD5 ou pelas contagens de leituras e bases."""
+def find_duplicates(records: dict, shared_reads=()) -> dict:
+    """{run: runs com as mesmas leituras}, pelos MD5, pelas contagens ou pelas próprias leituras.
+
+    ``shared_reads``: pares de ``compare_sketches``, quando os arquivos foram lidos por inteiro.
+    """
 
     groups = defaultdict(set)
     for run, r in records.items():
@@ -162,6 +168,10 @@ def find_duplicates(records: dict) -> dict:
         n, b = str(r.get("read_count") or ""), str(r.get("base_count") or "")
         if n.isdigit() and b.isdigit() and int(n) >= DUPLICATE_MIN_READS:
             groups["count", n, b].add(run)
+    for i, pair in enumerate(shared_reads):
+        a, b = run_accession_from_name(pair["a"]), run_accession_from_name(pair["b"])
+        if pair["D_v1"] and a in records and b in records:
+            groups["reads", i] |= {a, b}
     out = defaultdict(set)
     for runs in groups.values():
         for run in runs:
@@ -259,11 +269,11 @@ def _drop_aggregate(studies, runs, run_rows, records, links, people):
     study_of = {r: records[r].get("study_accession") or run_rows[r].get("study_accession") or "" for r in runs}
     unknown = [r for r in runs if not study_of[r]]
     if unknown:
-        raise ValueError(f"--aggregate-only: não se sabe o estudo de {len(unknown)} run(s); "
-                         "repita quando o arquivo público responder ou informe study_accession na lista de runs")
+        raise ValueError(f"--aggregate-only: the study of {len(unknown)} run(s) is not known; "
+                         "repeat when the public archive answers, or give study_accession in the run list")
     absent = sorted(set(studies) - set(study_of.values()))
     if absent:
-        raise ValueError(f"--aggregate-only: nenhum run é de {', '.join(absent)}")
+        raise ValueError(f"--aggregate-only: no run belongs to {', '.join(absent)}")
     hidden_runs = {r for r in runs if study_of[r] in studies}
     hidden = {p.id for p in people if p.studies & set(studies)}
     for r in hidden_runs:                      # na dúvida, o candidato também sai
@@ -275,6 +285,7 @@ def _drop_aggregate(studies, runs, run_rows, records, links, people):
 def run_joint(table, runs, schema, scout, *, onto=None, llm=None, vocabulary=None, id_column="",
               files=(), prior=(), prior_dups=(), details=None, targets=None, bwa_index=None, threads=2,
               max_reads=20000, max_tier=2, workers=1, aggregate_only=(), cfg=None, tag=tag_file,
+              full_scan="never", scan_dir=None,
               progress=lambda message: None) -> JointResult:
     """Executa as duas linhas. ``runs`` é ``{run: linha da lista}`` (ver ``read_run_list``)."""
 
@@ -290,12 +301,12 @@ def run_joint(table, runs, schema, scout, *, onto=None, llm=None, vocabulary=Non
     df = read_metadata(table)
     id_column = id_column or id_column_of([dict.fromkeys(df.columns)])
     if id_column not in df.columns:
-        raise ValueError(f"{table}: informe a coluna do indivíduo (--id-column)")
+        raise ValueError(f"{table}: give the column of the individual (--id-column)")
     ids = [_text(v).strip() for v in df[id_column]]
     repeated = [i for i, n in Counter(ids).items() if n > 1 or not i]
     if repeated:
-        raise ValueError(f"{table}: {id_column} vazio ou repetido ({repeated[:3]}); a tabela conjunta "
-                         "exige um indivíduo por linha")
+        raise ValueError(f"{table}: {id_column} is empty or repeated ({repeated[:3]}); the joint table "
+                         "needs one individual per row")
     people = read_individuals(table, id_column)
 
     # 1-2. registros e ligação
@@ -313,7 +324,7 @@ def run_joint(table, runs, schema, scout, *, onto=None, llm=None, vocabulary=Non
         df = df[[i not in hidden for i in ids]].reset_index(drop=True)
         ids = [i for i in ids if i not in hidden]
         if not ids:
-            raise ValueError("--aggregate-only: não resta nenhum indivíduo na tabela")
+            raise ValueError("--aggregate-only: no individual is left in the table")
     lap("linking")
 
     # 3. metadados
@@ -330,7 +341,7 @@ def run_joint(table, runs, schema, scout, *, onto=None, llm=None, vocabulary=Non
     local = {t.run: t.files for t in targets_from_files(files) if t.run}
     foreign = sorted(set(local) - set(runs))
     if foreign:
-        raise ValueError(f"FASTQ de runs fora da lista de runs: {', '.join(foreign[:5])}")
+        raise ValueError(f"FASTQ of runs that are not in the run list: {', '.join(foreign[:5])}")
     details = dict(details or {})
 
     def tag_and_keep(path, **kw):
@@ -344,7 +355,7 @@ def run_joint(table, runs, schema, scout, *, onto=None, llm=None, vocabulary=Non
                    individual=";".join(links[r].individuals)) for r in runs]
     planner = Planner(registry=registry, scout=_Known(records), bwa_index=bwa_index, threads=threads,
                       max_reads=max_reads, max_tier=max_tier, tag=tag_and_keep,
-                      workers=workers)
+                      workers=workers, full_scan=full_scan, scan_dir=scan_dir)
     calls, plan = planner.run(todo)
     for c in calls:
         registry.add(c)
@@ -363,6 +374,11 @@ def run_joint(table, runs, schema, scout, *, onto=None, llm=None, vocabulary=Non
     runs = {r: v for r, v in runs.items() if r not in gone}
     records = {r: v for r, v in records.items() if r not in gone}
     calls = [c for c in calls if c.run_accession not in gone]
+    # Só os arquivos deste conjunto: a pasta pode guardar leituras de outros estudos.
+    here = set(runs)
+    shared_reads = compare_sketches(
+        p for p in Path(scan_dir).glob("*.sketch.bin") if run_accession_from_name(p.name) in here
+    ) if scan_dir and Path(scan_dir).is_dir() else []
     plan = [e for e in plan if e.run_accession not in gone]
 
     # 5. rótulos
@@ -380,7 +396,7 @@ def run_joint(table, runs, schema, scout, *, onto=None, llm=None, vocabulary=Non
     lap("consistency")
 
     # 6. saídas
-    duplicates = find_duplicates(records)
+    duplicates = find_duplicates(records, shared_reads)
     log, review = _metadata_events(result, ids)
     eager, excluded, chosen = [], [], {}
     names: dict = {}
@@ -406,7 +422,7 @@ def run_joint(table, runs, schema, scout, *, onto=None, llm=None, vocabulary=Non
     guard = check_eager_input(eager, registry, individuals={
         r: links[r].individuals[0] for r in runs if links[r].individuals}) if eager else None
     if guard and not guard.passed:
-        raise RuntimeError("a planilha do eager não passou na própria guarda: "
+        raise RuntimeError("the eager sheet did not pass its own guard: "
                            + "; ".join(i.message for i in guard.issues if i.severity == "ERROR"))
     rows, columns = _joint_rows(result, ids, runs, records, links, registry, findings, duplicates, chosen, review)
     lap("report")
@@ -434,7 +450,8 @@ def run_joint(table, runs, schema, scout, *, onto=None, llm=None, vocabulary=Non
     }
     return JointResult(rows, columns, log, review, eager, excluded, aggregate, [links[r] for r in runs],
                        [f for fs in findings.values() for f in fs], result, records, calls, plan, guard,
-                       [{**row, "run_accession": r} for r, row in details.items() if r in runs], summary)
+                       [{**row, "run_accession": r} for r, row in details.items() if r in runs], summary,
+                       shared_reads)
 
 
 # ------------------------------------------------------------
@@ -491,8 +508,8 @@ def _run_events(log, review, run, who, ln, call, found, dup, entry):
              + (f"; {entry.error}" if entry and entry.error else ""))
     if dup:
         log.append(_entry("runs", "reporter", who, run, "duplicates", "", ";".join(dup),
-                          "same MD5, or same number of reads and bases"))
-        flag("reporter", "runs", "duplicates", ";".join(dup), "the archive serves the same reads under these runs")
+                          "same MD5, same number of reads and bases, or the same reads"))
+        flag("reporter", "runs", "duplicates", ";".join(dup), "these runs hold the same reads")
     for f in found:                            # o rótulo nunca muda: valor antigo = valor novo
         log.append(_entry("runs", "consistency_auditor", who, run, f.check, f.claim, f.claim,
                           f"{f.claim_source} label {f.verdict}: {f.reason} {f.numbers}".strip(),
@@ -587,6 +604,8 @@ def write_joint(out, res: JointResult, schema, onto=None, license_declared="", m
     write_tsv(out / "runs" / "details.tsv", list(dict.fromkeys(["run_accession", *(k for d in res.details for k in d)])),
               res.details)
     write_findings(res.findings, out / "runs" / "consistency.tsv")
+    if res.shared_reads:
+        write_duplicates(res.shared_reads, out / "runs" / "shared_reads.tsv")
     write_curation_result(out / "metadata", res.metadata, schema, onto=onto, license_declared=license_declared,
                           meta=meta)
     (out / "summary.json").write_text(json.dumps({**res.summary, "run": meta or {}}, indent=2, ensure_ascii=False,

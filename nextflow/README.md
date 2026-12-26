@@ -19,7 +19,7 @@ run (non-zero exit), so nf-core/eager never starts.
  --prior calls.tsv,...  ──>  GAIA_RAWNESS_PLAN (all runs at once: ENA/SRA records settle exports)
                                   │
                                   ▼
-                             GAIA_RAWNESS_TAG  (one task per row/run; head of file only;
+                             GAIA_RAWNESS_TAG  (one task per row/run; head of file, or all of it with --full_scan;
  --bwa_index (string)  ──>        │             prior/archive calls with evidence_rank >= 3 reused)
                                   ▼
                           GAIA_RAWNESS_MERGE  ──> rawness_tags.tsv, rawness_report.md
@@ -103,12 +103,14 @@ On STOP the guard task fails, so `publishDir` does not run; the module copies it
 | `--input` | – | nf-core/eager 2.x TSV, FASTQ glob, or FASTQ directory |
 | `--fastq_glob` | – | FASTQ glob (overrides `--input`), e.g. `'raw/**/*.fastq.gz'` |
 | `--prior` | – | comma-separated prior-call tables (gaia, rawaudit, pilot_v0, AADR BAM audit, metadata screen) |
-| `--prior_dups` | – | `duplicate_pairs_v0.tsv`; marks `DUPLICATE_UPLOAD` (blocked) |
+| `--prior_dups` | – | table from `gaia-rawness dups`, or `duplicate_pairs_v0.tsv`; marks `DUPLICATE_UPLOAD` (blocked) |
 | `--archive_scout` | true | look runs up in ENA/SRA first (sends run accessions only); `false` = no network use |
 | `--archive_cache` | `$GAIA_CACHE_DIR` or `~/.cache/gaia` | cache of archive records |
 | `--archive_offline` | false | use only cached records |
 | `--bwa_index` | – | bwa index **prefix**, passed as a string (never staged); enables mapped-sample markers (sorting, mapped-only) |
 | `--max_reads` | 20000 | reads scanned from the head of each file |
+| `--full_scan` | false | read whole files instead (gzip and scan use about 2 CPUs per file; needs a C compiler, and `pigz` if present). A truncated or broken file fails the task |
+| `--scan_dir` | – | folder that keeps the full scans, so that they are not repeated |
 | `--udg` | `unknown` | `none`/`half`/`full`/`unknown` for damage interpretation (draft TSV writes `none` when unknown) |
 | `--rescan` | false | read files even when a prior call with evidence_rank >= 3 exists |
 | `--allow_exports` | false | export-only samples (G2) become warnings |
@@ -120,13 +122,16 @@ On STOP the guard task fails, so `publishDir` does not run; the module copies it
 | `--python` | `python3` | Python (>= 3.10) used by the tasks |
 
 Profiles: `standard` (local executor, tools from `PATH`), `conda` (`environment.yml`:
-python>=3.10, bwa, samtools), `test` (`--max_reads 2000`). All processes have `stub:` blocks
+python>=3.10, bwa, samtools, pigz, C compiler), `test` (`--max_reads 2000`). All processes have `stub:` blocks
 (`-stub` gives a fake PASS without reading files).
 
 Notes
 
-- Reads are symlinked into task directories (never `stageInMode 'copy'`); only the head of each
-  file is read, so 20+ GB FASTQs cost seconds. BAM inputs need `samtools`.
+- Reads are symlinked into task directories (never `stageInMode 'copy'`). By default only the head of
+  each file is read, so 20+ GB FASTQs cost seconds. BAM inputs need `samtools`.
+- **Whole files.** `--full_scan` also finds truncated files and signs of deduplication, and samples reads from the start,
+  middle and end of the file for mapping. To look for the same reads in two runs, keep the scans with `--scan_dir`, run
+  `gaia-rawness dups` on that folder, and pass its table as `--prior_dups`.
 - Without `--bwa_index`, trimmed reads without adapters or instrument tile order are called `R?`
   (undetermined, G5). Mapped exports in arbitrary order are only detectable with `--bwa_index` or from prior calls.
 - **A file that cannot be classified stops any sample that also has raw reads or a known export** (G4/G5, even with
@@ -145,5 +150,5 @@ Notes
 ## Tested with
 
 Nextflow 26.04.7 for the guard, and nf-core/eager 2.5.3 with the `docker` profile in Nextflow 22.10.6. Eager was run on
-the first 20,000 reads of each library, not on complete files
-([details](../experiments/joint_2026-12/README.md)). The `conda` profile has not been tested.
+three complete single-end files ([details](../experiments/crosscheck_2026-12/README.md#4-complete-files)) and on the first
+20,000 reads of 20 other libraries ([details](../experiments/joint_2026-12/README.md)). The `conda` profile has not been tested.

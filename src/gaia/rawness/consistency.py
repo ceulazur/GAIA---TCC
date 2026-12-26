@@ -74,7 +74,7 @@ def load_config(path: str | Path | None = None) -> dict:
     values = keys - {"version"}
     bad = [k for k in values if isinstance(cfg[k], bool) or not isinstance(cfg[k], (int, float))]
     if bad:
-        raise ValueError(f"{path}: limiares não numéricos: {sorted(bad)}")
+        raise ValueError(f"{path}: thresholds that are not numbers: {sorted(bad)}")
     if any(cfg[k] != base[k] for k in values) and cfg["version"] == base["version"]:
         raise ValueError(f"{path}: limiares alterados exigem uma 'version' diferente de {base['version']}")
     return cfg

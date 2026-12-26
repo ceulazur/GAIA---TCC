@@ -317,10 +317,10 @@ def read_individuals(path, id_column="", alias_columns=(), study_column="") -> l
     cols = list(rows[0]) if rows else []
     for c in filter(None, (id_column, study_column, *alias_columns)):
         if c not in cols:
-            raise ValueError(f"{path}: coluna {c!r} não existe; há {cols[:12]}")
+            raise ValueError(f"{path}: no column {c!r}; there are {cols[:12]}")
     id_column = id_column or next((c for c in ID_COLUMNS if c in cols), "")
     if not id_column:
-        raise ValueError(f"{path}: informe a coluna do indivíduo (--id-column); há {cols[:12]}")
+        raise ValueError(f"{path}: give the column of the individual (--id-column); there are {cols[:12]}")
     alias_columns = alias_columns or [c for c in ALIAS_COLUMNS if c in cols and c != id_column]
     study_column = study_column or next((c for c in STUDY_COLUMNS if c in cols), "")
     empty = {"", "n/a", "na", "..", "none"}

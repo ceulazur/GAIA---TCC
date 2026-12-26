@@ -321,9 +321,9 @@ def _complex_anatomy(text):
 # Agente Normalizador
 # ============================================================
 
-class NormalizadorAgent:
+class NormalizerAgent:
 
-    name = "normalizador"
+    name = "normalizer"
 
     def run(
         self,
@@ -619,10 +619,10 @@ class NormalizadorAgent:
 # Agente Ontológico
 # ============================================================
 
-class OntologicoOriginalAgent:
+class OriginalOntologyAgent:
     """Versão do TCC (v0.1.1), mantida para a ablação (condição ``B2O``)."""
 
-    name = "ontologico"
+    name = "ontology_mapper"
 
     def run(self, ctx, rows, use_llm=False):
 
@@ -1026,7 +1026,7 @@ def unsupported_specificity(label, *texts):
     ]
 
 
-class OntologicoAgent(OntologicoOriginalAgent):
+class OntologyAgent(OriginalOntologyAgent):
     """Versão revisada em dezembro de 2026 (condição P2 da reavaliação).
 
     Difere da original só na etapa com LLM: pede a tradução da estrutura
@@ -1142,3 +1142,9 @@ class OntologicoAgent(OntologicoOriginalAgent):
                     )
 
         return result
+
+
+# Names used before v0.2, kept so that older scripts still import.
+NormalizadorAgent = NormalizerAgent
+OntologicoAgent = OntologyAgent
+OntologicoOriginalAgent = OriginalOntologyAgent

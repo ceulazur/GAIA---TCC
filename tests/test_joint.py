@@ -133,7 +133,7 @@ def test_every_value_from_the_model_goes_to_review(case, tmp_path):
 def test_both_lanes_share_one_log(case):
     res = run_case(case)
     assert {e["lane"] for e in res.log} == {"metadata", "runs"}
-    assert {"normalizador", "linker", "rawness_auditor", "consistency_auditor"} <= {e["component"] for e in res.log}
+    assert {"normalizer", "linker", "rawness_auditor", "consistency_auditor"} <= {e["component"] for e in res.log}
     country = [e for e in res.log if e["field"] == "Country" and e["individual"] == "IND1"]
     assert [(e["old_value"], e["new_value"], e["abstained"]) for e in country] == [("Brasil", "BRA", "False")]
     labels = [e for e in res.log if e["component"] == "consistency_auditor"]
@@ -151,7 +151,7 @@ def test_a_table_column_with_a_run_field_name_is_kept(case, tmp_path):
 
 def test_repeated_individuals_are_refused(case):
     case[0].write_text(case[0].read_text() + "IND1\tF\tBRA\t1\t2\t3\thalf\n")
-    with pytest.raises(ValueError, match="repetido"):
+    with pytest.raises(ValueError, match="repeated"):
         run_case(case)
 
 
@@ -263,12 +263,12 @@ def test_aggregate_only_removes_every_candidate_of_a_disputed_run(case):
 
 def test_aggregate_only_stops_when_the_study_is_unknown(case):
     case[2].records[R[4]]["study_accession"] = ""
-    with pytest.raises(ValueError, match="não se sabe o estudo"):
+    with pytest.raises(ValueError, match="is not known"):
         run_case(case, aggregate_only=["PRJEB1"])
 
 
 def test_aggregate_only_stops_on_a_study_that_matches_nothing(case):
-    with pytest.raises(ValueError, match="nenhum run"):
+    with pytest.raises(ValueError, match="no run belongs"):
         run_case(case, aggregate_only=["PRJEB777"])
 
 
@@ -302,12 +302,12 @@ def test_run_list_formats(tmp_path):
     f.write_text(f"{R[0]}\n\n{R[1]}\n")
     assert list(read_run_list(f)) == R[:2]
     f.write_text(f"poseidon_IDs\trun_accession\nA\t{R[0]}\nB\t{R[0]}\n")
-    with pytest.raises(ValueError, match="indivíduos diferentes"):
+    with pytest.raises(ValueError, match="different individuals"):
         read_run_list(f)
 
 
 def test_fastq_outside_the_run_list_is_refused(case):
-    with pytest.raises(ValueError, match="fora da lista"):
+    with pytest.raises(ValueError, match="not in the run list"):
         run_case(case, files=[f"{R[6]}_1.fastq.gz"])
 
 
@@ -319,7 +319,7 @@ def test_command_writes_everything_and_refuses_a_used_folder(case, tmp_path, mon
     got = json.loads((tmp_path / "o" / "summary.json").read_text())
     assert got["runs"] == 5 and got["cost"]["read_bytes"] == 500 and got["cost"]["llm"] is None
     assert set(RUN_FIELDS) <= set(rows_of(tmp_path / "o" / "joint.tsv")[0])
-    assert cli.main(args) == 1 and "não é uma pasta vazia" in capsys.readouterr().err
+    assert cli.main(args) == 1 and "is not an empty folder" in capsys.readouterr().err
 
 
 def test_llamacpp_backend(tmp_path, monkeypatch):

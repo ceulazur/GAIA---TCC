@@ -1,8 +1,9 @@
-"""PASSOS 6 a 10: roda UMA condição em UMA entrada e salva tudo em experimentos/<pasta>.
+"""STEPS 6 to 10: runs ONE condition on ONE input and saves everything in experimentos/<folder>.
 
-Condições: B0 regras | B1 LLM único | B2 GAIA completo | B2O B2 com o mapeador ontológico original |
-A2 normalizador sem LLM | A3 ontológico sem LLM. (A1, sem Curador, deixou de existir: o Curador virou regras.)
-Exemplo:
+Conditions: B0 rules | B1 single model call | B2 full GAIA | B2O B2 with the original ontology mapper |
+A2 normaliser without a model | A3 ontology mapper without a model. (A1, no Curator, no longer exists: the
+Curator became rules.)
+Example:
   python scripts/run_experiment.py --condition B0 --input data/processed/lama_medio.tsv \\
       --gold data/processed/gold.tsv --errors data/processed/lama_medio_erros.tsv --obo data/raw/uberon-basic.obo --split dev
 """
@@ -33,9 +34,9 @@ def main():
     ap.add_argument("--obo", required=True)
     ap.add_argument("--config", default="config/fields.yaml")
     ap.add_argument("--split", default="test", choices=["dev", "test", "all"])
-    ap.add_argument("--llm", default="", help="gemini | ollama | llamacpp | mock (padrão: LLM_BACKEND do .env)")
-    ap.add_argument("--license", default="CC0-1.0", help="licença declarada nos metadados (verificação FAIR R1)")
-    ap.add_argument("--tag", default="", help="texto extra no nome da pasta, ex.: rep1")
+    ap.add_argument("--llm", default="", help="gemini | ollama | llamacpp | mock (default: LLM_BACKEND in .env)")
+    ap.add_argument("--license", default="CC0-1.0", help="licence stated in the metadata (FAIR check R1)")
+    ap.add_argument("--tag", default="", help="extra text for the folder name, e.g. rep1")
     ap.add_argument("--out", default="")
     a = ap.parse_args()
 
@@ -52,7 +53,7 @@ def main():
     cfg = CONDITIONS[a.condition]
     llm = None if a.condition == "B0" else LLM(backend=a.llm or None)
     if llm and llm.backend in ("gemini", "ollama") and not llm.model:
-        raise SystemExit("Configure o modelo no arquivo .env (GEMINI_MODEL ou OLLAMA_MODEL).")
+        raise SystemExit("Set the model in the .env file (GEMINI_MODEL or OLLAMA_MODEL).")
 
     out_df, changes = run_pipeline(df_in, schema, onto, llm, cfg)
     metrics = evaluate(df_in, out_df, gold, schema, onto, errors)
@@ -66,13 +67,13 @@ def main():
     write_run(out_dir, out_df, changes, meta, metrics,
               {"score": fair_score(fb), "checks": fb}, {"score": fair_score(fa), "checks": fa})
     allm = metrics["ALL"]
-    print(f"\n{a.condition} | {Path(a.input).name} | split={a.split} | {len(out_df)} registros")
-    print(f"acurácia={allm.get('accuracy')} recall={allm.get('recall')} precisão={allm.get('precision')} "
-          f"f1={allm.get('f1')} regressão={allm.get('regression_rate')}")
-    print(f"FAIR antes={fair_score(fb)} depois={fair_score(fa)} | alucinação ontológica={metrics.get('ontology_hallucination_rate')}")
+    print(f"\n{a.condition} | {Path(a.input).name} | split={a.split} | {len(out_df)} records")
+    print(f"accuracy={allm.get('accuracy')} recall={allm.get('recall')} precision={allm.get('precision')} "
+          f"f1={allm.get('f1')} regression={allm.get('regression_rate')}")
+    print(f"FAIR before={fair_score(fb)} after={fair_score(fa)} | ontology hallucination={metrics.get('ontology_hallucination_rate')}")
     if llm:
         print("LLM:", llm.stats)
-    print("Resultados em:", out_dir)
+    print("Results in:", out_dir)
 
 
 if __name__ == "__main__":

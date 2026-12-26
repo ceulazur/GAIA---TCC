@@ -1,5 +1,5 @@
 
-"""Lista os modelos Gemini disponiveis via API."""
+"""Lists the Gemini models available through the API."""
 
 import os
 import requests
@@ -15,14 +15,14 @@ def main():
 
     if not api_key:
         raise RuntimeError(
-            "GEMINI_API_KEY nao configurada no .env."
+            "GEMINI_API_KEY is not set in .env."
         )
 
     url = "https://generativelanguage.googleapis.com/v1beta/models"
 
     params = {"pageSize": 100}
 
-    print("=== MODELOS GEMINI DISPONIVEIS ===\n")
+    print("=== AVAILABLE GEMINI MODELS ===\n")
 
     while True:
 

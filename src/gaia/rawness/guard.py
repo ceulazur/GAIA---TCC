@@ -91,7 +91,7 @@ def read_eager_tsv(path: str | Path) -> list[dict]:
     if rows:
         missing = [c for c in ("Sample_Name", "Library_ID", "R1", "BAM") if c not in rows[0]]
         if missing:
-            raise ValueError(f"TSV do eager sem colunas obrigatórias: {missing}")
+            raise ValueError(f"eager TSV without required columns: {missing}")
     return rows
 
 

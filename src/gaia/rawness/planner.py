@@ -12,9 +12,11 @@ FASTQ" não prova que as leituras são brutas (4 de 26 runs do piloto
 submetidos como FASTQ eram exportações). A regra é BAM/CRAM submetido e
 todas as leituras alinhadas segundo o SRA (``rules.json``, ``archive``).
 
+``tier1``    cabeçalho e índice do BAM submetido, só para runs sem FASTQ
+``tier3``    arquivo local inteiro (``full_scan``): ``undecided`` lê os que o
+             início não resolveu; ``always`` lê todos; ``never`` (padrão) nenhum
+
 O que continuar em aberto sai com ``next_step`` indicando o que falta.
-A leitura do cabeçalho do BAM (Tier 1) e a passagem completa (Tier 3)
-ainda não têm implementação aqui; o Planner as recomenda, não as executa.
 """
 
 from __future__ import annotations
@@ -23,12 +25,14 @@ from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 
+from .bamheader import bam_urls, call_from_bam, read_bam
 from .registry import RawnessRegistry
 from .rules import load_rules
 from .scan import individual_from_name, mate_from_name, run_accession_from_name
 from .tagger import tag_file
-from .tags import EVIDENCE_RANK, RawnessCall, eager_role, tags_for
+from .tags import EVIDENCE_RANK, ROLE_SEVERITY, RawnessCall, eager_role, tags_for
 
+FULL_SCAN = ("never", "undecided", "always")
 PLAN_COLUMNS = ["run_accession", "individual", "n_files", "tiers", "settled", "level", "eager_role",
                 "reason", "next_step", "bytes_read", "archive_status", "error"]
 
@@ -115,12 +119,16 @@ def is_settled(call: RawnessCall) -> bool:
 class Planner:
     def __init__(self, registry: RawnessRegistry | None = None, scout=None, rules: dict | None = None,
                  bwa_index: str | None = None, threads: int = 2, max_reads: int = 20000,
-                 max_tier: int = 2, rescan: bool = False, tag=tag_file, workers: int = 1):
+                 max_tier: int = 2, rescan: bool = False, tag=tag_file, workers: int = 1,
+                 full_scan: str = "never", scan_dir: str | None = None, read_bam=read_bam):
+        if full_scan not in FULL_SCAN:
+            raise ValueError(f"full_scan must be one of {FULL_SCAN}: {full_scan!r}")
         self.registry = registry or RawnessRegistry()
         self.scout, self.rules = scout, rules or load_rules()
         self.bwa_index, self.threads, self.max_reads = bwa_index, threads, max_reads
         self.max_tier, self.rescan, self.tag = max_tier, rescan, tag
         self.workers = workers               # runs lidos ao mesmo tempo (= conexões ao arquivo público)
+        self.full_scan, self.scan_dir, self.read_bam = full_scan, scan_dir, read_bam
         self.records: dict = {}
 
     def run(self, targets):
@@ -169,39 +177,78 @@ class Planner:
             e.bytes_read += share
             e.archive_status = f"ena={rec.get('ena_status')};sra={rec.get('sra_status')}"
             call = settle_from_archive(rec, self.rules)
-            if call:
+            if call and not (t.files and self.full_scan == "always"):
                 return self._finish(t, e, call, "submitted BAM holds only aligned reads")
         sources = t.files or ([rec["head_url"]] if rec.get("head_url") else [])
         open_call = RawnessCall(run_accession=t.run, tags=["UNDETERMINED"], evidence="not_read",
                                 study=rec.get("study_accession", ""))
         if not sources:
-            return self._finish(t, e, open_call, "no reads available", "read_submitted_bam" if (
-                rec.get("meta_no_fastq") == "True") else "provide_fastq")
+            return self._from_bam(t, e, rec, open_call)
         if self.max_tier < 2:
             return self._finish(t, e, open_call, "archive records do not settle the level", "read_head")
-        e.tiers.append("tier2")
-        call = None
-        for src in sources:              # o segundo mate só é lido se o primeiro não resolver
-            try:
-                c, row = self.tag(src, registry=self.registry, bwa_index=self.bwa_index,
-                                  max_reads=self.max_reads, threads=self.threads, udg=t.udg,
-                                  tier0=rec, individual=t.individual, rescan=True, rules=self.rules)
-            except (OSError, EOFError, RuntimeError, ValueError) as err:
-                e.error = f"{type(err).__name__}: {err}"
-                continue
-            e.bytes_read += int((row or {}).get("bytes_read") or 0)
-            if call is None or is_settled(c):
-                call = c
-            if is_settled(c):
-                break
+        whole = bool(t.files) and self.full_scan == "always"
+        e.tiers.append("tier3" if whole else "tier2")
+        call = self._read(t, e, rec, sources, whole)
+        if t.files and self.full_scan == "undecided" and (call is None or not is_settled(call)):
+            e.tiers.append("tier3")
+            whole, call = True, self._read(t, e, rec, sources, True) or call
         if call is None:
             return self._finish(t, e, open_call, "reads could not be opened", "check_file")
         e.error = "" if is_settled(call) else e.error
         call.study = call.study or rec.get("study_accession", "")
+        part = "whole file" if whole else "head of the file"
         if is_settled(call):
-            return self._finish(t, e, call, "settled from the head of the file")
-        return self._finish(t, e, call, "head of the file is not decisive",
-                            "full_scan" if self.bwa_index else "map_sample")
+            return self._finish(t, e, call, f"settled from the {part}")
+        todo = "map_sample" if not self.bwa_index else "request_raw_reads" if whole else "full_scan"
+        return self._finish(t, e, call, f"{part} is not decisive", todo)
+
+    def _from_bam(self, t, e, rec, open_call):
+        """Tier 1: o run não tem FASTQ; lê só o cabeçalho e o índice do BAM submetido."""
+
+        if rec.get("meta_no_fastq") != "True":
+            return self._finish(t, e, open_call, "no reads available", "provide_fastq")
+        bam, index = bam_urls(rec)
+        if not bam or self.max_tier < 1:
+            return self._finish(t, e, open_call, "no reads available", "read_submitted_bam")
+        e.tiers.append("tier1")
+        try:
+            info = self.read_bam(bam, index)
+        except (OSError, EOFError, RuntimeError, ValueError) as err:
+            e.error = f"{type(err).__name__}: {err}"
+            return self._finish(t, e, open_call, "submitted BAM could not be read", "read_submitted_bam")
+        e.bytes_read += info.bytes_read
+        call = call_from_bam(info, t.run, rec.get("study_accession", ""), self.rules, no_fastq=True)
+        call.path = bam
+        if is_settled(call):
+            return self._finish(t, e, call, "settled from the submitted BAM header and index")
+        return self._finish(t, e, call, "BAM header and index are not decisive", "convert_bam_and_scan")
+
+    def _read(self, t, e, rec, sources, whole):
+        """Melhor chamada entre os arquivos do run, ou None se nenhum pôde ser lido.
+
+        Com ``full_scan="always"`` os dois mates são lidos até o fim, e um arquivo truncado
+        deixa o run em aberto: a chamada do outro mate não o torna utilizável.
+        """
+
+        call, more = None, {"full": True, "scan_dir": self.scan_dir} if whole else {}
+        every = whole and self.full_scan == "always"
+        for src in sources:              # senão, o segundo mate só é lido se o primeiro não resolver
+            try:
+                c, row = self.tag(src, registry=self.registry, bwa_index=self.bwa_index,
+                                  max_reads=self.max_reads, threads=self.threads, udg=t.udg,
+                                  tier0=rec, individual=t.individual, rescan=True, rules=self.rules, **more)
+            except (OSError, EOFError, RuntimeError, ValueError) as err:
+                e.error = f"{type(err).__name__}: {err}"
+                if whole:
+                    return None
+                continue
+            e.bytes_read += int((row or {}).get("bytes_read") or 0)
+            if call is None or (is_settled(c), ROLE_SEVERITY[c.eager_role]) > (
+                    is_settled(call), ROLE_SEVERITY[call.eager_role]):
+                call = c
+            if is_settled(c) and not every:
+                break
+        return call
 
 
 def summarize(plan) -> dict:

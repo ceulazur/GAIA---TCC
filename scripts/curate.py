@@ -1,7 +1,6 @@
-"""Interface de linha de comando para curadoria de metadados.
+"""Command line for metadata curation.
 
-Permite executar o GAIA sobre arquivos reais sem depender
-de um dataset de referência ou de experimentos controlados.
+Runs GAIA on real files, without a reference dataset or a controlled experiment.
 """
 
 import _bootstrap
@@ -43,8 +42,8 @@ def parse_args():
 
     parser = argparse.ArgumentParser(
         description=(
-            "GAIA — Sistema multiagente para "
-            "curadoria de metadados de DNA antigo."
+            "GAIA: multi-agent system for the "
+            "curation of ancient DNA metadata."
         )
     )
 
@@ -52,74 +51,74 @@ def parse_args():
         "--input",
         required=True,
         type=Path,
-        help="Arquivo de metadados de entrada.",
+        help="Input metadata file.",
     )
 
     parser.add_argument(
         "--out",
         type=Path,
         default=None,
-        help="Diretório de saída dos resultados.",
+        help="Output folder for the results.",
     )
 
     parser.add_argument(
         "--config",
         type=Path,
         default=ROOT / "config" / "fields.yaml",
-        help="Configuração dos campos-alvo.",
+        help="Target field configuration.",
     )
 
     parser.add_argument(
         "--vocabulary",
         type=Path,
         default=ROOT / "config" / "vocabulary.yaml",
-        help="Vocabulário para mapeamento semântico.",
+        help="Vocabulary for semantic column mapping.",
     )
 
     parser.add_argument(
         "--obo",
         type=Path,
         default=None,
-        help="Arquivo local da ontologia Uberon.",
+        help="Local Uberon ontology file (OBO).",
     )
 
     parser.add_argument(
         "--llm",
         choices=["none", "gemini", "ollama", "llamacpp"],
         default="none",
-        help="Modelo de linguagem utilizado na curadoria.",
+        help="Language model used for curation.",
     )
 
     parser.add_argument(
         "--mapping-llm",
         action="store_true",
-        help="Habilita LLM no mapeamento semântico.",
+        help="Let the language model take part in column mapping.",
     )
 
     parser.add_argument(
         "--mapping-decisions",
         type=Path,
         default=None,
-        help="Arquivo JSON com decisões humanas de mapeamento.",
+        help="JSON file with human mapping decisions.",
     )
 
     parser.add_argument(
         "--descriptions",
         type=Path,
         default=None,
-        help="Arquivo JSON com descrições das colunas.",
+        help="JSON file with column descriptions.",
     )
 
     parser.add_argument(
         "--license",
         default="",
-        help="Informação opcional sobre a licença declarada na fonte.",
+        help="Optional: licence stated by the source.",
     )
 
     parser.add_argument(
         "--id-column",
         default=None,
-        help="Identificador operacional explícito (nome após mapeamento).",
+        help="Explicit record identifier (its name after mapping).",
     )
 
     parser.add_argument(
@@ -128,9 +127,9 @@ def parse_args():
         action="append",
         default=[],
         help=(
-            "Chamadas de rawness dos FASTQ (rawness_tags.tsv do módulo "
-            "Nextflow, rawaudit, pilot v0, AADR ou triagem de metadados). "
-            "Repetível. Habilita o agente de auditoria de rawness."
+            "Rawness calls of the FASTQ files (rawness_tags.tsv from the "
+            "Nextflow module, rawaudit, pilot v0, AADR or metadata screen). "
+            "Repeatable. Turns on the rawness auditor agent."
         ),
     )
 
@@ -139,7 +138,7 @@ def parse_args():
         type=Path,
         action="append",
         default=[],
-        help="duplicate_pairs_v0.tsv (uploads duplicados).",
+        help="Duplicate pairs (gaia-rawness dups, or duplicate_pairs_v0.tsv).",
     )
 
     parser.add_argument(
@@ -147,8 +146,8 @@ def parse_args():
         type=Path,
         default=None,
         help=(
-            "links.tsv de 'gaia-rawness link': runs de cada registro, para "
-            "tabelas sem coluna de runs. Exige --rawness-calls."
+            "links.tsv from 'gaia-rawness link': the runs of each record, for "
+            "tables without a run column. Needs --rawness-calls."
         ),
     )
 
@@ -158,9 +157,9 @@ def parse_args():
         action="append",
         default=[],
         help=(
-            "Tabela --details de 'gaia-rawness tag' ou audit_summary.tsv "
-            "(repetível). Habilita o Consistency Auditor: rótulos de UDG, "
-            "captura, layout e FASTQ contra as leituras. Exige --rawness-calls."
+            "--details table from 'gaia-rawness tag', or audit_summary.tsv "
+            "(repeatable). Turns on the Consistency Auditor: UDG, capture, "
+            "layout and FASTQ labels against the reads. Needs --rawness-calls."
         ),
     )
 
@@ -169,22 +168,22 @@ def parse_args():
         type=Path,
         default=None,
         help=(
-            "archive_records.tsv de 'gaia-rawness scout': confere também os "
-            "rótulos do arquivo público. Exige --rawness-calls."
+            "archive_records.tsv from 'gaia-rawness scout': also checks the "
+            "labels of the public archive. Needs --rawness-calls."
         ),
     )
 
     parser.add_argument(
         "--run-column",
         default=None,
-        help="Coluna com os runs ENA/SRA (padrão: detecção automática).",
+        help="Column with the ENA/SRA runs (default: detected).",
     )
 
     parser.add_argument(
         "--limit",
         type=int,
         default=None,
-        help="Limita o número de registros para testes.",
+        help="Limit the number of records, for tests.",
     )
 
     return parser.parse_args()
@@ -209,7 +208,7 @@ def read_json_object(path):
     if not isinstance(data, dict):
 
         raise ValueError(
-            f"Esperado um objeto JSON em: {path}"
+            f"Expected a JSON object in: {path}"
         )
 
     return data
@@ -236,25 +235,25 @@ def validate_args(args):
         if path is not None and not path.is_file():
 
             raise FileNotFoundError(
-                f"Arquivo não encontrado: {path}"
+                f"File not found: {path}"
             )
 
     if args.rawness_links and not args.rawness_calls:
-        raise ValueError("--rawness-links exige --rawness-calls.")
+        raise ValueError("--rawness-links needs --rawness-calls.")
 
     if (args.rawness_details or args.rawness_records) and not args.rawness_calls:
-        raise ValueError("--rawness-details e --rawness-records exigem --rawness-calls.")
+        raise ValueError("--rawness-details and --rawness-records need --rawness-calls.")
 
     if args.limit is not None and args.limit <= 0:
 
         raise ValueError(
-            "--limit deve ser maior que zero."
+            "--limit must be greater than zero."
         )
 
     if args.mapping_llm and args.llm == "none":
 
         raise ValueError(
-            "--mapping-llm exige um LLM habilitado."
+            "--mapping-llm needs a language model (--llm)."
         )
 
 
@@ -282,15 +281,15 @@ def resolve_output(args):
         if not out.is_dir():
 
             raise ValueError(
-                f"O caminho de saída não é uma pasta: {out}"
+                f"The output path is not a folder: {out}"
             )
 
         if any(out.iterdir()):
 
             raise ValueError(
-                "O diretório de saída não está vazio. "
-                "Escolha uma nova pasta para evitar "
-                "sobrescrever resultados anteriores."
+                "The output folder is not empty. "
+                "Choose a new folder, so that "
+                "earlier results are not overwritten."
             )
 
     return out
@@ -321,7 +320,7 @@ def execute(args):
     # --------------------------------------------------------
 
     print_stage(
-        "Carregando metadados..."
+        "Loading metadata..."
     )
 
     df = read_table(args.input)
@@ -339,20 +338,20 @@ def execute(args):
     if df.empty:
 
         raise ValueError(
-            "O arquivo não contém registros."
+            "The file has no records."
         )
 
-    print(f"Arquivo: {args.input}")
-    print(f"Registros originais: {total_records}")
-    print(f"Registros selecionados: {len(df)}")
-    print(f"Colunas: {len(df.columns)}")
+    print(f"File: {args.input}")
+    print(f"Records in the file: {total_records}")
+    print(f"Records selected: {len(df)}")
+    print(f"Columns: {len(df.columns)}")
 
     # --------------------------------------------------------
     # 2. Configurações
     # --------------------------------------------------------
 
     print_stage(
-        "Carregando configurações..."
+        "Loading configuration..."
     )
 
     schema = load_schema(args.config)
@@ -369,8 +368,8 @@ def execute(args):
         args.mapping_decisions
     )
 
-    print(f"Campos-alvo: {len(schema.fields)}")
-    print(f"Conceitos do vocabulário: {len(vocabulary)}")
+    print(f"Target fields: {len(schema.fields)}")
+    print(f"Vocabulary concepts: {len(vocabulary)}")
 
     # --------------------------------------------------------
     # 3. Ontologia
@@ -381,17 +380,17 @@ def execute(args):
     if args.obo is not None:
 
         print_stage(
-            "Carregando ontologia Uberon..."
+            "Loading the Uberon ontology..."
         )
 
         onto = load_obo(args.obo)
 
-        print(f"Ontologia: {args.obo}")
+        print(f"Ontology: {args.obo}")
 
     else:
 
         print_stage(
-            "Ontologia não habilitada."
+            "No ontology."
         )
 
     # --------------------------------------------------------
@@ -403,7 +402,7 @@ def execute(args):
     if args.llm != "none":
 
         print_stage(
-            f"Configurando LLM: {args.llm}"
+            f"Setting up the language model: {args.llm}"
         )
 
         llm = LLM(
@@ -416,7 +415,7 @@ def execute(args):
     else:
 
         print_stage(
-            "Executando sem LLM."
+            "Running without a language model."
         )
 
     # --------------------------------------------------------
@@ -424,7 +423,7 @@ def execute(args):
     # --------------------------------------------------------
 
     print_stage(
-        "Executando pipeline de curadoria..."
+        "Running the curation pipeline..."
     )
 
     result = run_pipeline_detailed(
@@ -454,7 +453,7 @@ def execute(args):
     if args.rawness_calls:
 
         print_stage(
-            "Auditando a proveniência das leituras (rawness)..."
+            "Auditing the provenance of the reads (rawness)..."
         )
 
         registry = RawnessRegistry()
@@ -474,10 +473,10 @@ def execute(args):
         ).apply_to_result(result)
 
         print(
-            f"Runs com chamada: {len(registry)} | "
-            f"registros com runs: "
+            f"Runs with a call: {len(registry)} | "
+            f"records with runs: "
             f"{rawness_summary['records_with_runs']} | "
-            f"papéis: {rawness_summary['roles']}"
+            f"roles: {rawness_summary['roles']}"
         )
 
         if args.rawness_details or args.rawness_records:
@@ -499,8 +498,8 @@ def execute(args):
             findings = agent.findings
 
             print(
-                f"Rótulos conferidos em {consistency_summary['runs']} runs | "
-                f"com conflito: {consistency_summary['runs_with_conflict']}"
+                f"Labels checked in {consistency_summary['runs']} runs | "
+                f"with a conflict: {consistency_summary['runs_with_conflict']}"
             )
 
     # --------------------------------------------------------
@@ -508,10 +507,10 @@ def execute(args):
     # --------------------------------------------------------
 
     schema = result.operational_schema
-    print(f"Identificador operacional: {schema.id_column}")
-    print(f"Campos ativos: {schema.names()}")
+    print(f"Record identifier: {schema.id_column}")
+    print(f"Active fields: {schema.names()}")
     for warning in result.schema_resolution.get("warnings", []):
-        print(f"[GAIA] Aviso: {warning}")
+        print(f"[GAIA] Warning: {warning}")
 
     meta = {
         "condition": "curation",
@@ -550,8 +549,8 @@ def execute(args):
     # --------------------------------------------------------
 
     print_stage(
-        "Organizando evidências relacionadas ao FAIR "
-        "e exportando resultados..."
+        "Collecting the FAIR evidence "
+        "and writing the results..."
     )
 
     output = write_curation_result(
@@ -579,46 +578,46 @@ def execute(args):
     ]
 
     print_stage(
-        "Execução concluída."
+        "Done."
     )
 
     print(
-        f"Registros processados: "
+        f"Records processed: "
         f"{result.metadata['records']}"
     )
 
     print(
-        f"Tempo do pipeline: "
+        f"Pipeline time: "
         f"{result.metadata['elapsed_seconds']} s"
     )
 
     print(
-        f"Diagnósticos antes: "
+        f"Diagnostics before: "
         f"{before['total_diagnostics']}"
     )
 
     print(
-        f"Diagnósticos depois: "
+        f"Diagnostics after: "
         f"{after['total_diagnostics']}"
     )
 
     print(
-        f"Alterações aplicadas: "
+        f"Changes applied: "
         f"{result.metadata['applied_changes']}"
     )
 
     print(
-        f"Entradas de rastreabilidade: "
+        f"Provenance entries: "
         f"{len(result.changes)}"
     )
 
     print(
-        f"Sugestões: "
+        f"Suggestions: "
         f"{len(result.suggestions)}"
     )
 
     print(
-        f"\nResultados disponíveis em:\n"
+        f"\nResults written to:\n"
         f"{output.resolve()}"
     )
 
@@ -642,7 +641,7 @@ def main():
     ) as error:
 
         print(
-            f"\n[GAIA] Erro: {error}",
+            f"\n[GAIA] Error: {error}",
             file=sys.stderr,
         )
 
@@ -651,7 +650,7 @@ def main():
     except KeyboardInterrupt:
 
         print(
-            "\n[GAIA] Execução interrompida.",
+            "\n[GAIA] Interrupted.",
             file=sys.stderr,
         )
 

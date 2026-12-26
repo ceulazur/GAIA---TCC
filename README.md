@@ -119,7 +119,7 @@ Copy `.env.example` to `.env` and fill in the provider you want. Everything dete
 
 ## Usage
 
-The web interface, the command-line help and some messages are in Portuguese.
+The commands and their help are in English. The web interface and the text of the metadata reports are in Portuguese.
 
 ### Web interface
 
@@ -136,7 +136,7 @@ gaia curate --table package.janno --runs package.ssf --out results/package \
     --obo uberon-basic.obo --bwa-index hs37d5.fa --targets 1240k.snp
 ```
 
-One command fetches the archive records, links runs to individuals, curates the metadata, audits the reads (only the start of each FASTQ) and checks the labels. Only `--table`, `--runs` (or `--study`) and `--out` are required. Whatever is missing leads to an abstention, not a guess.
+One command fetches the archive records, links runs to individuals, curates the metadata, audits the reads (by default only the start of each FASTQ) and checks the labels. Only `--table`, `--runs` (or `--study`) and `--out` are required. Whatever is missing leads to an abstention, not a guess.
 
 | Output | Contents |
 | --- | --- |
@@ -154,6 +154,7 @@ Main options (`gaia curate --help` lists all):
 - `--ontology-mapper original`: the ontology mapper of the original thesis, for comparison.
 - `--prior` and `--details`: resume a run in which the archive refused some files, using `runs/rawness_calls.tsv` and `runs/details.tsv` from the previous output. Runs already settled are not read again.
 - `--max-tier 0`: use archive records only and read no FASTQ.
+- `--full-scan undecided|always`: read local FASTQ files to the end, either those that their first reads leave open or all of them. It also finds truncated files and the same reads under two runs. `--scan-dir` keeps the results for the next run.
 
 [`experiments/joint_2026-12/`](experiments/joint_2026-12/README.md) shows two real packages. To run nf-core/eager behind the check, see [`nextflow/README.md`](nextflow/README.md).
 
@@ -171,6 +172,8 @@ It writes the curated table, change log, diagnostics, FAIR report and review sug
 gaia-rawness tag --bwa-index hs37d5.fa --out rawness_tags.tsv raw/*.fastq.gz
 gaia-rawness guard --eager-tsv eager_input.tsv --calls rawness_tags.tsv --outdir guard/
 ```
+
+Add `--full` to `tag` to read whole files. `gaia-rawness header` classifies a BAM from its header, index and last records, and `gaia-rawness dups` compares whole-file scans to find shared reads.
 
 `guard` exits with code 2 when the sheet must not be run. The full list of commands is in the [implementation map](docs/rawness/IMPLEMENTATION_MAP.md).
 
@@ -208,6 +211,7 @@ Condition `A1` (no Curator) was dropped together with the Curator agent.
 | [`linker_2026-12`](experiments/linker_2026-12/README.md) | Are runs linked to the right individual? |
 | [`consistency_2026-12`](experiments/consistency_2026-12/README.md) | Are wrong labels noticed? |
 | [`joint_2026-12`](experiments/joint_2026-12/README.md) | Does the whole pipeline work, up to nf-core/eager? |
+| [`crosscheck_2026-12`](experiments/crosscheck_2026-12/README.md) | Do the results hold with another model, external baselines, files of known origin and complete files? |
 
 ### Data sources
 
@@ -223,10 +227,16 @@ Condition `A1` (no Curator) was dropped together with the Curator agent.
 
 ## Scope and limitations
 
-- GAIA curates metadata. It reads only a sample of the sequences, to identify how they were processed. It does not do genomic processing (full alignment, genotyping) or laboratory validation.
+- GAIA curates metadata. It reads the sequences only to identify how they were processed. It does not do genomic processing (full alignment, genotyping) or laboratory validation.
 - It does not replace experts. Ambiguous mappings and inconsistencies that depend on scientific context need human review.
 - The FAIR indicators are for assessment and do not certify FAIR compliance.
-- nf-core/eager has been tested with GAIA only on the first reads of each library, not on complete files.
+- nf-core/eager has been run behind GAIA on complete files for only three single-end runs of one study. The other 20 libraries were cut to their first 20,000 reads.
+
+## Citation and licence
+
+To cite GAIA, use [`CITATION.cff`](CITATION.cff) (GitHub shows it under "Cite this repository"). Changes between versions are in [`CHANGELOG.md`](CHANGELOG.md).
+
+**No licence is in force yet.** MIT is proposed in [`LICENSE.proposed`](LICENSE.proposed) and needs the agreement of every copyright holder. Until then, ask the authors before reusing the code.
 
 ## Academic context
 

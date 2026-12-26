@@ -1,4 +1,4 @@
-"""Teste preliminar de integração do GAIA com o AADR."""
+"""First integration test of GAIA on AADR."""
 
 import _bootstrap
 import json
@@ -11,16 +11,16 @@ from gaia.pipeline import run_pipeline_detailed, CONDITIONS
 
 def main():
 
-    print("Carregando metadados...", flush=True)
+    print("Loading metadata...", flush=True)
 
     df = read_table(
         "data/raw/aadr/AADR_v66_p1_1240K.janno"
     )
 
-    print(f"Registros: {len(df)}")
-    print(f"Colunas: {len(df.columns)}")
+    print(f"Records: {len(df)}")
+    print(f"Columns: {len(df.columns)}")
 
-    print("Carregando configurações...", flush=True)
+    print("Loading configuration...", flush=True)
 
     schema = load_schema("config/fields.yaml")
 
@@ -28,7 +28,7 @@ def main():
         "config/vocabulary.yaml"
     )
 
-    print("Executando pipeline...", flush=True)
+    print("Running the pipeline...", flush=True)
 
     result = run_pipeline_detailed(
         df,
@@ -37,7 +37,7 @@ def main():
         vocabulary=vocabulary,
     )
 
-    print("\n=== EXECUCAO INTEGRADA ===")
+    print("\n=== INTEGRATED RUN ===")
 
     print(json.dumps(
         result.metadata,
@@ -45,7 +45,7 @@ def main():
         ensure_ascii=False,
     ))
 
-    print("\n=== DIAGNOSTICO ANTES ===")
+    print("\n=== DIAGNOSIS BEFORE ===")
 
     print(json.dumps(
         result.diagnostics_before["summary"],
@@ -53,7 +53,7 @@ def main():
         ensure_ascii=False,
     ))
 
-    print("\n=== DIAGNOSTICO DEPOIS ===")
+    print("\n=== DIAGNOSIS AFTER ===")
 
     print(json.dumps(
         result.diagnostics_after["summary"],
@@ -61,7 +61,7 @@ def main():
         ensure_ascii=False,
     ))
 
-    print("\n=== ALTERACOES APLICADAS ===")
+    print("\n=== CHANGES APPLIED ===")
 
     applied = [
         change
@@ -78,7 +78,7 @@ def main():
             f"{change.original} -> {change.final}"
         )
 
-    print("\nExecução concluída.")
+    print("\nDone.")
 
 
 if __name__ == "__main__":

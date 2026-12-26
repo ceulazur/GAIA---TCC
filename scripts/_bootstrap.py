@@ -1,4 +1,4 @@
-"""Permite rodar os scripts mesmo sem `pip install -e .` (adiciona src/ ao caminho)."""
+"""Lets the scripts run without `pip install -e .` (adds src/ to the path)."""
 import sys
 from pathlib import Path
 

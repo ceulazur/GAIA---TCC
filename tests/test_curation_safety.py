@@ -92,8 +92,8 @@ def test_conflicting_coordinate_sign():
 
 from gaia.agents import (
     Ctx,
-    NormalizadorAgent,
-    OntologicoAgent,
+    NormalizerAgent,
+    OntologyAgent,
 )
 
 from gaia.schema import Field, Schema
@@ -185,7 +185,7 @@ def test_agent_preserves_missing_markers():
 
     original = rows[0].copy()
 
-    NormalizadorAgent().run(ctx, rows)
+    NormalizerAgent().run(ctx, rows)
 
     assert rows[0] == original
 
@@ -200,7 +200,7 @@ def test_agent_does_not_swap_coordinates():
         "Longitude": "45",
     }]
 
-    NormalizadorAgent().run(ctx, rows)
+    NormalizerAgent().run(ctx, rows)
 
     assert rows[0]["Latitude"] == "120"
     assert rows[0]["Longitude"] == "45"
@@ -216,7 +216,7 @@ def test_swap_check_reads_values_before_any_edit():
         "Longitude": "45,25",
     }]
 
-    NormalizadorAgent().run(ctx, rows)
+    NormalizerAgent().run(ctx, rows)
 
     assert rows[0]["Latitude"] == "120,50"
     assert rows[0]["Longitude"] == "45,25"
@@ -234,7 +234,7 @@ def test_inconsistent_interval_holds_the_dates():
          "Date_BC_AD_Stop": "1000", "Country": "Brasil"},
     ]
 
-    NormalizadorAgent().run(ctx, rows)
+    NormalizerAgent().run(ctx, rows)
 
     # A regra retém só as datas; o resto do registro segue normalizado.
     assert rows[0]["Date_BC_AD_Median"] == "+0800"
@@ -266,7 +266,7 @@ def test_agent_distinguishes_duplicate_ids():
         },
     ]
 
-    NormalizadorAgent().run(ctx, rows)
+    NormalizerAgent().run(ctx, rows)
 
     assert rows[0]["Genetic_Sex"] == "F"
     assert rows[1]["Genetic_Sex"] == "M"
@@ -284,7 +284,7 @@ def test_agent_respects_blocked_fields():
         "Country": "Brasil",
     }]
 
-    NormalizadorAgent().run(ctx, rows)
+    NormalizerAgent().run(ctx, rows)
 
     assert rows[0]["Country"] == "Brasil"
 
@@ -298,7 +298,7 @@ def test_agent_does_not_invent_missing_columns():
         "Genetic_Sex": "M",
     }]
 
-    NormalizadorAgent().run(ctx, rows)
+    NormalizerAgent().run(ctx, rows)
 
     assert "Country" not in rows[0]
     assert "Latitude" not in rows[0]
@@ -321,7 +321,7 @@ def test_agent_abstains_from_ambiguous_bp_conversion():
         "Date_BC_AD_Median": "3500 BP",
     }]
 
-    NormalizadorAgent().run(
+    NormalizerAgent().run(
         ctx,
         rows,
         use_llm=True,
@@ -353,7 +353,7 @@ def test_ontology_preserves_original_description():
         "Source_Tissue": "femur",
     }]
 
-    OntologicoAgent().run(ctx, rows)
+    OntologyAgent().run(ctx, rows)
 
     assert rows[0]["Source_Tissue"] == "femur"
 
@@ -378,7 +378,7 @@ def test_ontology_preserves_existing_id():
         "Source_Tissue_ID": "UBERON:9900002",
     }]
 
-    OntologicoAgent().run(ctx, rows)
+    OntologyAgent().run(ctx, rows)
 
     assert (
         rows[0]["Source_Tissue_ID"]
@@ -403,7 +403,7 @@ def test_ontology_abstains_on_ambiguity():
         "Source_Tissue": "shared term",
     }]
 
-    OntologicoAgent().run(ctx, rows)
+    OntologyAgent().run(ctx, rows)
 
     assert rows[0]["Source_Tissue_ID"] == ""
 
@@ -431,7 +431,7 @@ def test_ontology_does_not_simplify_complex_material():
         "Source_Tissue": "multiple (femur; tibia)",
     }]
 
-    OntologicoAgent().run(
+    OntologyAgent().run(
         ctx,
         rows,
         use_llm=True,
@@ -454,7 +454,7 @@ def test_provenance_has_position_and_timestamp():
         "Genetic_Sex": "female",
     }]
 
-    NormalizadorAgent().run(ctx, rows)
+    NormalizerAgent().run(ctx, rows)
 
     change = ctx.changes[0]
 
@@ -511,16 +511,23 @@ def test_country_no_fuzzy_by_default():
 def test_revised_mapper_refuses_a_more_specific_term():
     """O revisado (padrão) recusa um termo mais específico; o original o aceita."""
 
-    from gaia.agents import OntologicoOriginalAgent
+    from gaia.agents import OriginalOntologyAgent
 
     onto = Ontology()
     onto.add("UBERON:9900003", "tooth root", [])
     llm = SafetyMockLLM({"results": [{"i": 0, "term_en": "tooth root", "id": "UBERON:9900003"}]})
     got = {}
 
-    for agent in (OntologicoAgent, OntologicoOriginalAgent):
+    for agent in (OntologyAgent, OriginalOntologyAgent):
         rows = [{"Poseidon_ID": "S001", "Source_Tissue": "dente"}]
         agent().run(Ctx(schema=make_agent_schema(), onto=onto, llm=llm), rows, use_llm=True)
         got[agent.__name__] = rows[0]["Source_Tissue_ID"]
 
-    assert got == {"OntologicoAgent": "", "OntologicoOriginalAgent": "UBERON:9900003"}
+    assert got == {"OntologyAgent": "", "OriginalOntologyAgent": "UBERON:9900003"}
+
+
+def test_agent_names_used_before_v02_still_work():
+    from gaia import agents
+    assert agents.NormalizadorAgent is agents.NormalizerAgent
+    assert agents.OntologicoAgent is agents.OntologyAgent
+    assert agents.OntologicoOriginalAgent is agents.OriginalOntologyAgent

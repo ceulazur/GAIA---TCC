@@ -1,5 +1,5 @@
 
-"""Avaliação experimental do reconhecimento de esquemas."""
+"""Evaluates column recognition against an expected mapping."""
 
 import _bootstrap
 
@@ -22,7 +22,7 @@ def read_json(path):
 def main():
 
     parser = argparse.ArgumentParser(
-        description="Avaliação comparativa do GAIA."
+        description="Comparative evaluation of column recognition."
     )
 
     parser.add_argument(
@@ -60,7 +60,7 @@ def main():
         "Hybrid + Gemini": read_json(args.gemini)
     }
 
-    print("Iniciando avaliação comparativa...")
+    print("Starting the comparative evaluation...")
 
     results = plot_model_comparison(
         expected,
@@ -68,7 +68,7 @@ def main():
         args.out
     )
 
-    print("\n=== AVALIAÇÃO COMPARATIVA ===")
+    print("\n=== COMPARATIVE EVALUATION ===")
 
     print(
         results.to_string(
@@ -77,7 +77,7 @@ def main():
         )
     )
 
-    print("\nResultados salvos em:", args.out)
+    print("\nResults written to:", args.out)
 
 
 if __name__ == "__main__":

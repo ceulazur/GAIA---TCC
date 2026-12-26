@@ -22,9 +22,9 @@ from .agents import (
     SPECS,
     Change,
     Ctx,
-    NormalizadorAgent,
-    OntologicoAgent,
-    OntologicoOriginalAgent,
+    NormalizerAgent,
+    OntologyAgent,
+    OriginalOntologyAgent,
     _chunks,
     _complex_anatomy,
 )
@@ -866,7 +866,7 @@ def run_pipeline_detailed(
             and llm is not None
         )
 
-        NormalizadorAgent().run(
+        NormalizerAgent().run(
             ctx,
             rows,
             use_llm=(
@@ -876,9 +876,9 @@ def run_pipeline_detailed(
         )
 
         mapper = (
-            OntologicoAgent
+            OntologyAgent
             if cfg.ontology_mapper == "revised"
-            else OntologicoOriginalAgent
+            else OriginalOntologyAgent
         )
 
         mapper().run(

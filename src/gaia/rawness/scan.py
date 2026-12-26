@@ -94,10 +94,11 @@ REFUSED = (403, 429, 500, 502, 503, 504)        # o ENA responde 403 quando limi
 RETRY_PAUSES = (3, 6, 12, 30, 60)
 
 
-def _fetch_head(url: str, head_bytes: int, timeout: int, sleep=time.sleep) -> bytes:
-    """Início de um arquivo remoto; espera cada vez mais quando o servidor recusa."""
+def _fetch_head(url: str, head_bytes: int, timeout: int, sleep=time.sleep, tail: bool = False) -> bytes:
+    """Início (ou fim, com ``tail``) de um arquivo remoto; espera cada vez mais quando o servidor recusa."""
 
-    req = urllib.request.Request(url, headers={"Range": f"bytes=0-{head_bytes}"})
+    req = urllib.request.Request(url, headers={
+        "Range": f"bytes=-{head_bytes}" if tail else f"bytes=0-{head_bytes}"})
     for pause in (*RETRY_PAUSES, None):
         try:
             with urllib.request.urlopen(req, timeout=timeout) as r:   # noqa: S310 (URL do arquivo público)
@@ -108,13 +109,13 @@ def _fetch_head(url: str, head_bytes: int, timeout: int, sleep=time.sleep) -> by
                 raise ConnectionError(f"resposta incompleta ({len(raw)} de {sent} bytes): {url}")
             if url.endswith(".gz") and raw[:2] != b"\x1f\x8b":
                 # Página de erro ou dado estragado com status 200: não pode virar "leituras".
-                raise ConnectionError(f"a resposta não é um arquivo gzip: {url}")
+                raise ConnectionError(f"the answer is not a gzip file: {url}")
             return raw
         except OSError as e:                       # HTTPError, URLError e queda no meio da leitura
             if pause is None or getattr(e, "code", 503) not in REFUSED:
                 raise
             sleep(pause)
-    raise AssertionError("inalcançável")
+    raise AssertionError("unreachable")
 
 
 def _open_text(path: str, head_bytes: int, timeout: int = 120):
@@ -134,7 +135,7 @@ def _open_text(path: str, head_bytes: int, timeout: int = 120):
         return io.StringIO(data.decode("ascii", "replace")), lambda: len(raw)
     if p.endswith((".bam", ".cram")):
         if not shutil.which("samtools"):
-            raise RuntimeError("samtools não encontrado: necessário para ler BAM/CRAM")
+            raise RuntimeError("samtools not found: needed to read BAM/CRAM")
         proc = subprocess.Popen(
             ["samtools", "fastq", "-0", "/dev/stdout", p],
             stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True,

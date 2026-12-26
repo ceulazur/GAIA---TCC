@@ -91,7 +91,7 @@ class RawnessAuditorAgent:
         out = df.copy()
         for c in NEW_COLUMNS:
             if c in out.columns:
-                raise ValueError(f"coluna {c} já existe: o agente não sobrescreve dados de origem")
+                raise ValueError(f"column {c} already exists: the agent does not overwrite source data")
         changes, diags, suggestions = [], [], []
         values = {c: [] for c in NEW_COLUMNS}
         roles_count: Counter = Counter()
@@ -229,7 +229,7 @@ class ConsistencyAuditorAgent:
 
         for c in CHECK_COLUMNS:
             if c in df.columns:
-                raise ValueError(f"coluna {c} já existe: o agente não sobrescreve dados de origem")
+                raise ValueError(f"column {c} already exists: the agent does not overwrite source data")
         cols = {c: [] for c in CHECK_COLUMNS}
         changes, diags, suggestions, count = [], [], [], Counter()
         self.findings = []

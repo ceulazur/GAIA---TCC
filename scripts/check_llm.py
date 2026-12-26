@@ -1,5 +1,5 @@
 
-"""Verifica a comunicacao do GAIA com os modelos de linguagem."""
+"""Checks that GAIA can talk to a language model."""
 
 import _bootstrap
 import argparse
@@ -15,7 +15,7 @@ def main():
     load_dotenv()
 
     parser = argparse.ArgumentParser(
-        description="Verifica a integracao com o LLM."
+        description="Checks the connection to the language model."
     )
 
     parser.add_argument(
@@ -26,7 +26,7 @@ def main():
 
     args = parser.parse_args()
 
-    print("=== GAIA - VERIFICACAO DO LLM ===")
+    print("=== GAIA: LANGUAGE MODEL CHECK ===")
     print("Backend:", args.llm)
 
     llm = LLM(backend=args.llm)
@@ -40,7 +40,7 @@ def main():
     - normalized
     """
 
-    print("\nEnviando requisicao ao modelo...")
+    print("\nSending a request to the model...")
 
     start = time.perf_counter()
 
@@ -51,7 +51,7 @@ def main():
 
     elapsed = time.perf_counter() - start
 
-    print("\nResposta:")
+    print("\nAnswer:")
 
     print(json.dumps(
         response,
@@ -59,15 +59,15 @@ def main():
         ensure_ascii=False
     ))
 
-    print(f"\nTempo: {elapsed:.2f} segundos")
+    print(f"\nTime: {elapsed:.2f} seconds")
 
     if isinstance(response, dict) and all(
         key in response
         for key in ("original", "normalized")
     ):
-        print("\nIntegracao: OK")
+        print("\nConnection: OK")
     else:
-        print("\nIntegracao: resposta fora do formato esperado.")
+        print("\nConnection: the answer is not in the expected format.")
 
 
 if __name__ == "__main__":
